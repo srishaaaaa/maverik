@@ -32,6 +32,8 @@ import {
   changePasscode,
   changeStaffPasscode,
   fetchStaffAccess,
+  createStaffMember,
+  deleteStaffMember,
   saveStaffAccess,
 } from "@/app/pos/actions";
 import { POS_PANELS, sanitizePanels, type PosPanel } from "@/lib/posAccess";
@@ -645,6 +647,9 @@ function StaffAccessSettings() {
 
   const [adminCode, setAdminCode] = useState("");
   const [newCodes, setNewCodes] = useState<Record<string, string>>({});
+  const [newStaffName, setNewStaffName] = useState("");
+  const [staffBusy, setStaffBusy] = useState(false);
+  const [staffMessage, setStaffMessage] = useState<string | null>(null);
   const [codeBusy, setCodeBusy] = useState<string | null>(null);
   const [codeStatus, setCodeStatus] = useState<{ id: string; tone: "ok" | "err"; text: string } | null>(
     null,
@@ -700,6 +705,48 @@ function StaffAccessSettings() {
     }
   };
 
+  const changeStaffList = async (
+    action: () => Promise<{ ok: true } | { ok: false; error: string }>,
+    onDone: () => void,
+  ) => {
+    if (!adminCode.trim()) return setStaffMessage("Enter the admin passcode above first.");
+    setStaffBusy(true);
+    setStaffMessage(null);
+    try {
+      const result = await action();
+      if (!result.ok) return setStaffMessage(result.error);
+      onDone();
+      setReloadTick((t) => t + 1);
+    } catch (err) {
+      console.error("Failed to update staff list:", err);
+      setStaffMessage("Could not save. Check your connection and try again.");
+    } finally {
+      setStaffBusy(false);
+    }
+  };
+
+  const addStaff = (e: React.FormEvent) => {
+    e.preventDefault();
+    changeStaffList(
+      () => createStaffMember({ currentAdminPasscode: adminCode, name: newStaffName }),
+      () => setNewStaffName(""),
+    );
+  };
+
+  const deleteStaff = (s: StaffAccessRow) => {
+    if (!confirm(`Delete ${s.name}? Their login will stop working.`)) return;
+    changeStaffList(
+      () => deleteStaffMember({ currentAdminPasscode: adminCode, staffId: s.id }),
+      () => {
+        // Drop unsaved edits for the deleted row.
+        setDrafts((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== s.id)));
+        setEnabledDrafts((prev) =>
+          Object.fromEntries(Object.entries(prev).filter(([id]) => id !== s.id)),
+        );
+      },
+    );
+  };
+
   const savePasscode = async (staffId: string, remove: boolean) => {
     const fail = (text: string) => setCodeStatus({ id: staffId, tone: "err", text });
     if (!adminCode.trim()) return fail("Enter the admin passcode above first.");
@@ -750,7 +797,7 @@ function StaffAccessSettings() {
           <div className="max-w-sm mb-5">
             <PasscodeField
               id="access-admin-code"
-              label="Admin Passcode (needed to set staff passcodes)"
+              label="Admin Passcode (needed to add staff and set passcodes)"
               value={adminCode}
               onChange={(v) => {
                 setAdminCode(v);
@@ -760,6 +807,34 @@ function StaffAccessSettings() {
               autoComplete="current-password"
             />
           </div>
+
+          <form onSubmit={addStaff} className="flex flex-wrap items-center gap-2 mb-5">
+            <input
+              type="text"
+              aria-label="New staff member name"
+              placeholder="New staff member name"
+              maxLength={60}
+              value={newStaffName}
+              onChange={(e) => {
+                setNewStaffName(e.target.value);
+                setStaffMessage(null);
+              }}
+              className={`${inputCls} max-w-[240px] py-2`}
+            />
+            <button
+              type="submit"
+              disabled={staffBusy}
+              className="inline-flex items-center gap-1.5 bg-[#000000] hover:bg-[#000000]/85 disabled:opacity-50 text-white text-[10px] font-extrabold uppercase tracking-wider px-3 py-2 rounded-lg cursor-pointer transition-colors"
+            >
+              {staffBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Users className="w-3.5 h-3.5" />}
+              Add Staff
+            </button>
+            {staffMessage && (
+              <span role="alert" className="text-[10px] font-bold uppercase tracking-wider text-[#B91C1C]">
+                {staffMessage}
+              </span>
+            )}
+          </form>
 
           <div className="divide-y divide-[#000000]/10 border-y border-[#000000]/10">
             <div className="py-4">
@@ -781,8 +856,8 @@ function StaffAccessSettings() {
 
             {loaded.staff.length === 0 && (
               <p className="py-4 text-[11px] font-semibold text-[#000000]/55">
-                No staff yet. Add staff in Attendance → Staff, then give each one a passcode and
-                panels here.
+                No staff yet. Add a staff member above, then give each one a passcode and panels
+                here.
               </p>
             )}
 
@@ -834,6 +909,14 @@ function StaffAccessSettings() {
                           ? "Can sign in"
                           : "Needs a passcode"}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => deleteStaff(s)}
+                    disabled={staffBusy}
+                    className="ml-auto text-[10px] font-bold uppercase tracking-wider text-[#B91C1C] hover:underline px-2 py-1 cursor-pointer disabled:opacity-50"
+                  >
+                    Delete Staff
+                  </button>
                 </div>
                 {s.isActive && enabled && !s.hasPasscode && (
                   <p className="text-[10px] text-[#B45309] font-semibold mb-2">

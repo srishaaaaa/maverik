@@ -1,7 +1,7 @@
 "use server";
 
 import { dbStore } from "@/lib/dbStore";
-import { Product, OrderWithRelations, CartItem, Expense, PaymentMode, Category, AdvanceOrderWithRelations, AdvanceOrderStatus, ShopSettings, ItemType, Staff, AttendanceRecord, AttendanceStatus, StockMovement, StockMovementType, ProductVariantInput, ExpenseCategory } from "@/lib/types";
+import { Product, OrderWithRelations, CartItem, Expense, PaymentMode, Category, AdvanceOrderWithRelations, AdvanceOrderStatus, ShopSettings, ItemType, StockMovement, StockMovementType, ProductVariantInput, ExpenseCategory } from "@/lib/types";
 import { getShopSettings, saveShopSettings, normalizeHex, DEFAULT_ACCENT, instagramUrl } from "@/lib/shopSettings";
 import {
   currentStaffAccess,
@@ -166,19 +166,6 @@ export async function setExpenseCategoryActive(
 
 export async function removeExpenseCategory(id: string): Promise<void> {
   return await dbStore.deleteExpenseCategory(id);
-}
-
-/** Staff list plus one day's attendance, in one request (see fetchPosData). */
-export async function fetchStaffDay(date: string): Promise<{
-  staff: Staff[];
-  attendance: AttendanceRecord[];
-}> {
-  const day = assertDate(date);
-  const [staff, attendance] = await Promise.all([
-    dbStore.listStaff(),
-    dbStore.listAttendance(day, day),
-  ]);
-  return serialize({ staff, attendance });
 }
 
 // Categories
@@ -476,64 +463,29 @@ export async function updateShopSettings(data: ShopSettings): Promise<ShopSettin
   return serialize(await saveShopSettings(clean));
 }
 
-// Staff & attendance
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const ATTENDANCE_STATUSES: AttendanceStatus[] = ["PRESENT", "ABSENT", "HALF_DAY", "LEAVE"];
-
-function assertDate(date: string): string {
-  if (!DATE_RE.test(date)) throw new Error(`Invalid date: ${date}`);
-  return date;
-}
-
-type StaffInput = { name: string; role: string; phone: string; base_salary: number; is_active: boolean };
-
-function cleanStaff(data: StaffInput): StaffInput {
-  const name = data.name.trim();
-  if (!name) throw new Error("Staff name is required");
-  return {
-    name,
-    role: data.role.trim(),
-    phone: data.phone.replace(/\D/g, "").slice(-10),
-    base_salary: Math.max(0, Number(data.base_salary) || 0),
-    is_active: Boolean(data.is_active),
-  };
-}
-
-export async function fetchStaff(): Promise<Staff[]> {
-  return serialize(await dbStore.listStaff());
-}
-
-export async function createStaff(data: StaffInput): Promise<Staff> {
-  return serialize(await dbStore.addStaff(cleanStaff(data)));
-}
-
-export async function editStaff(id: string, data: StaffInput): Promise<Staff | null> {
-  return serialize(await dbStore.updateStaff(id, cleanStaff(data)));
-}
-
-export async function removeStaff(id: string): Promise<void> {
-  return await dbStore.deleteStaff(id);
-}
-
-export async function fetchAttendance(fromDate: string, toDate: string): Promise<AttendanceRecord[]> {
-  return serialize(await dbStore.listAttendance(assertDate(fromDate), assertDate(toDate)));
-}
-
-export async function setAttendanceStatus(
-  staffId: string,
-  date: string,
-  status: AttendanceStatus | null,
-): Promise<void> {
-  if (status !== null && !ATTENDANCE_STATUSES.includes(status)) {
-    throw new Error(`Invalid attendance status: ${status}`);
+// Staff logins (Settings → Staff Access). Like passcode changes, adding or
+// deleting a staff member must carry the current admin passcode.
+export async function createStaffMember(data: {
+  currentAdminPasscode: string;
+  name: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  if ((await roleForPasscode(data.currentAdminPasscode)) !== "admin") {
+    return { ok: false, error: "The current admin passcode is incorrect." };
   }
-  return await dbStore.setAttendanceStatus(staffId, assertDate(date), status);
+  const name = (data.name || "").trim().replace(/\s+/g, " ");
+  if (!name) return { ok: false, error: "Enter the staff member's name." };
+  if (name.length > 60) return { ok: false, error: "Keep the name under 60 characters." };
+  await dbStore.addStaff(name);
+  return { ok: true };
 }
 
-export async function clockInStaff(staffId: string, date: string): Promise<void> {
-  return await dbStore.clockIn(staffId, assertDate(date));
-}
-
-export async function clockOutStaff(staffId: string, date: string): Promise<void> {
-  return await dbStore.clockOut(staffId, assertDate(date));
+export async function deleteStaffMember(data: {
+  currentAdminPasscode: string;
+  staffId: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  if ((await roleForPasscode(data.currentAdminPasscode)) !== "admin") {
+    return { ok: false, error: "The current admin passcode is incorrect." };
+  }
+  await dbStore.deleteStaff(data.staffId);
+  return { ok: true };
 }

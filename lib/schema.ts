@@ -107,31 +107,17 @@ const migrations = () => [
   sql`ALTER TABLE advance_orders ADD COLUMN IF NOT EXISTS gst_percentage NUMERIC`,
   sql`ALTER TABLE advance_orders ADD COLUMN IF NOT EXISTS gst_amount NUMERIC`,
 
-  // Staff & attendance.
+  // Staff logins.
   sql`
     CREATE TABLE IF NOT EXISTS staff (
       id           TEXT PRIMARY KEY,
       name         TEXT NOT NULL,
       role         TEXT NOT NULL DEFAULT '',
       phone        TEXT NOT NULL DEFAULT '',
-      base_salary  NUMERIC NOT NULL DEFAULT 0,
       is_active    BOOLEAN NOT NULL DEFAULT TRUE,
       created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
     )
   `,
-  sql`
-    CREATE TABLE IF NOT EXISTS staff_attendance (
-      id               TEXT PRIMARY KEY,
-      staff_id         TEXT NOT NULL REFERENCES staff (id) ON DELETE CASCADE,
-      attendance_date  DATE NOT NULL,
-      status           TEXT CHECK (status IN ('PRESENT', 'ABSENT', 'HALF_DAY', 'LEAVE')),
-      clock_in         TIMESTAMPTZ,
-      clock_out        TIMESTAMPTZ,
-      updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
-      UNIQUE (staff_id, attendance_date)
-    )
-  `,
-  sql`CREATE INDEX IF NOT EXISTS idx_staff_attendance_date ON staff_attendance (attendance_date)`,
   // v2: per-staff POS login and the panels each staff member may open
   // (NULL panels = the shared staff passcode's panels).
   sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS pos_passcode_hash TEXT`,

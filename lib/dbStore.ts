@@ -14,9 +14,6 @@ import {
   AdvanceOrderStatus,
   AdvanceOrderWithRelations,
   ItemType,
-  Staff,
-  AttendanceRecord,
-  AttendanceStatus,
   StockMovement,
   StockMovementType,
   ExpenseCategory,
@@ -1017,110 +1014,14 @@ export const dbStore = {
     return { orderId };
   },
 
-  // STAFF & ATTENDANCE
-
-  /** Create the staff tables on first use so existing databases pick them up. */
-  async ensureAttendanceSchema(): Promise<void> {
-    return ensureSchema();
+  // STAFF LOGINS
+  async addStaff(name: string): Promise<void> {
+    await ensureSchema();
+    await sql`INSERT INTO staff (id, name) VALUES (${uid()}, ${name})`;
   },
 
-  async listStaff(): Promise<Staff[]> {
-    await this.ensureAttendanceSchema();
-    // Explicit columns: the login passcode hash and panel list never leave the server.
-    const rows = await sql`
-      SELECT id, name, role, phone, base_salary, is_active, created_at
-      FROM staff ORDER BY lower(name) ASC
-    `;
-    return (rows as Staff[]).map((s) => ({ ...s, base_salary: Number(s.base_salary) || 0 }));
-  },
-
-  async addStaff(input: {
-    name: string;
-    role: string;
-    phone: string;
-    base_salary: number;
-    is_active: boolean;
-  }): Promise<Staff> {
-    await this.ensureAttendanceSchema();
-    const rows = await sql`
-      INSERT INTO staff (id, name, role, phone, base_salary, is_active)
-      VALUES (${uid()}, ${input.name}, ${input.role}, ${input.phone}, ${input.base_salary}, ${input.is_active})
-      RETURNING id, name, role, phone, base_salary, is_active, created_at
-    `;
-    return rows[0] as Staff;
-  },
-
-  async updateStaff(
-    id: string,
-    input: { name: string; role: string; phone: string; base_salary: number; is_active: boolean },
-  ): Promise<Staff | null> {
-    await this.ensureAttendanceSchema();
-    const rows = await sql`
-      UPDATE staff
-      SET name = ${input.name}, role = ${input.role}, phone = ${input.phone},
-          base_salary = ${input.base_salary}, is_active = ${input.is_active}
-      WHERE id = ${id}
-      RETURNING id, name, role, phone, base_salary, is_active, created_at
-    `;
-    return (rows[0] as Staff) ?? null;
-  },
-
-  /** Deleting a staff member also removes their attendance history (cascade). */
   async deleteStaff(id: string): Promise<void> {
-    await this.ensureAttendanceSchema();
+    await ensureSchema();
     await sql`DELETE FROM staff WHERE id = ${id}`;
-  },
-
-  /** Attendance rows between two 'YYYY-MM-DD' dates, inclusive. */
-  async listAttendance(fromDate: string, toDate: string): Promise<AttendanceRecord[]> {
-    await this.ensureAttendanceSchema();
-    // DATE is rendered as text so it never shifts across time zones.
-    const rows = await sql`
-      SELECT id, staff_id, to_char(attendance_date, 'YYYY-MM-DD') AS attendance_date,
-             status, clock_in, clock_out
-      FROM staff_attendance
-      WHERE attendance_date BETWEEN ${fromDate}::date AND ${toDate}::date
-    `;
-    return rows as AttendanceRecord[];
-  },
-
-  /** Set (or clear, with null) a staff member's status for a day. */
-  async setAttendanceStatus(
-    staffId: string,
-    date: string,
-    status: AttendanceStatus | null,
-  ): Promise<void> {
-    await this.ensureAttendanceSchema();
-    await sql`
-      INSERT INTO staff_attendance (id, staff_id, attendance_date, status)
-      VALUES (${uid()}, ${staffId}, ${date}::date, ${status})
-      ON CONFLICT (staff_id, attendance_date)
-      DO UPDATE SET status = EXCLUDED.status, updated_at = now()
-    `;
-  },
-
-  /** Record the clock-in time; marks the day PRESENT unless a status is already set. */
-  async clockIn(staffId: string, date: string): Promise<void> {
-    await this.ensureAttendanceSchema();
-    await sql`
-      INSERT INTO staff_attendance (id, staff_id, attendance_date, status, clock_in)
-      VALUES (${uid()}, ${staffId}, ${date}::date, 'PRESENT', now())
-      ON CONFLICT (staff_id, attendance_date)
-      DO UPDATE SET clock_in = now(),
-                    status = COALESCE(staff_attendance.status, 'PRESENT'),
-                    updated_at = now()
-    `;
-  },
-
-  async clockOut(staffId: string, date: string): Promise<void> {
-    await this.ensureAttendanceSchema();
-    await sql`
-      INSERT INTO staff_attendance (id, staff_id, attendance_date, status, clock_out)
-      VALUES (${uid()}, ${staffId}, ${date}::date, 'PRESENT', now())
-      ON CONFLICT (staff_id, attendance_date)
-      DO UPDATE SET clock_out = now(),
-                    status = COALESCE(staff_attendance.status, 'PRESENT'),
-                    updated_at = now()
-    `;
   },
 };

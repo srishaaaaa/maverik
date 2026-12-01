@@ -55,7 +55,6 @@ import {
   Target,
   CheckCircle2,
   Minus,
-  UserCheck,
 } from "lucide-react";
 import {
   verifyPasscode,
@@ -91,8 +90,6 @@ import { DEFAULT_SHOP_SETTINGS } from "@/lib/shopProfile";
 import { Cormorant_Garamond } from "next/font/google";
 import type { PosPanel } from "@/lib/posAccess";
 import SettingsPanel from "./SettingsPanel";
-import AttendancePanel from "./AttendancePanel";
-import StaffPunch from "./StaffPunch";
 import LowStockAlarm, { type LowStockItem } from "./LowStockAlarm";
 import StockMovementsPanel from "./StockMovementsPanel";
 import { advanceCharges } from "@/lib/advanceCharges";
@@ -527,7 +524,7 @@ export default function POSBilling() {
 
   const [activeCategory, setActiveCategory] = useState<string>("ALL");
   const [selectedTab, setActiveTab] = useState<
-    "billing" | "orders" | "analytics" | "inventory" | "expenses" | "advance" | "attendance" | "settings"
+    "billing" | "orders" | "analytics" | "inventory" | "expenses" | "advance" | "settings"
   >("billing");
   // Staff only ever land on a panel they may open; anything else falls back to their first.
   const activeTab =
@@ -4279,24 +4276,6 @@ export default function POSBilling() {
                 >
                   <Wallet className="w-5 h-5 shrink-0" />
                   Expense Tracker
-                </button>
-              )}
-              {canSee("attendance") && (
-                <button
-                  onClick={() => {
-                    setActiveTab("attendance");
-                    setCompletedBillData(null);
-                    if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
-                    window.scrollTo({ top: 0, behavior: "instant" });
-                  }}
-                  className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer ${
-                    activeTab === "attendance"
-                      ? "bg-white text-[#27272A] shadow-md"
-                      : "text-white/90 hover:bg-white/20 hover:text-white"
-                  }`}
-                >
-                  <UserCheck className="w-5 h-5 shrink-0" />
-                  Attendance
                 </button>
               )}
               {role === "admin" && (
@@ -9061,9 +9040,6 @@ export default function POSBilling() {
           <LowStockAlarm items={lowStockItems} onClose={() => setShowLowStockAlarm(false)} />
         )}
 
-        {/* ── Attendance tab (admin: full panel, staff: punch in/out) ── */}
-        {canSee("attendance") && activeTab === "attendance" &&
-          (role === "admin" ? <AttendancePanel /> : role === "staff" ? <StaffPunch /> : null)}
 
         {/* ── Settings tab (admin only) ─────────────────────────────── */}
         {role === "admin" && activeTab === "settings" && (

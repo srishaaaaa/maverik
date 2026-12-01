@@ -5155,6 +5155,31 @@ export default function POSBilling() {
                               </div>
                             </div>
                           )}
+                          {applyGST && gstPercentage > 0 && (() => {
+                            // Intra-state supply: GST splits equally into CGST + SGST.
+                            const halfPct = gstPercentage / 2;
+                            const cgst = Math.round((gstAmount / 2) * 100) / 100;
+                            const sgst = Math.round((gstAmount - cgst) * 100) / 100;
+                            const fmt = (n: number) =>
+                              n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                            return (
+                              <div className="space-y-1 pl-3 border-l-2 border-black/10">
+                                {[
+                                  ["CGST", cgst],
+                                  ["SGST", sgst],
+                                ].map(([label, amt]) => (
+                                  <div key={label as string} className="flex justify-between items-center">
+                                    <span className="text-[11px] font-semibold text-gray-600 uppercase tracking-wider">
+                                      {label} @ {halfPct}%
+                                    </span>
+                                    <span className="text-[11px] font-bold text-gray-700 w-20 text-right">
+                                      ₹{fmt(amt as number)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
 

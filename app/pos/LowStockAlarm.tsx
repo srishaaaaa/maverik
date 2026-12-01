@@ -19,9 +19,13 @@ export default function LowStockAlarm({
   items: LowStockItem[];
   onClose: () => void;
 }) {
-  // A single short beep when the popup opens (if sound is on in Settings).
+  // Short beep on open, repeated every few seconds until the popup is closed
+  // (if sound is on in Settings).
   useEffect(() => {
-    if (readLowStockPrefs().sound) playBeep();
+    if (!readLowStockPrefs().sound) return;
+    playBeep();
+    const timer = window.setInterval(playBeep, 2500);
+    return () => window.clearInterval(timer);
   }, []);
 
   const sorted = [...items].sort((a, b) => a.stock - b.stock || a.name.localeCompare(b.name));

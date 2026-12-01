@@ -675,7 +675,7 @@ function LowStockAlertSettings() {
         />
         <Toggle
           label="Beep sound"
-          hint="A short beep when the popup appears."
+          hint="Beeps every few seconds while the popup is open."
           checked={prefs.popup && prefs.sound}
           disabled={!prefs.popup}
           onChange={(v) => {

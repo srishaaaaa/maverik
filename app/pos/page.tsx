@@ -2051,10 +2051,12 @@ export default function POSBilling() {
     // GST is added on top of the discounted subtotal.
     const gstOnBill = Number(order.gstAmount) || 0;
     if (order.isGst && gstOnBill > 0.1) {
-      const gstLabel = order.gstPercentage
-        ? `GST (${order.gstPercentage}%)`
-        : "GST";
-      message += `${gstLabel}: +₹${gstOnBill.toLocaleString(undefined, { minimumFractionDigits: 2 })}\n`;
+      const halfPct = (Number(order.gstPercentage) || 0) / 2;
+      const cgst = Math.round((gstOnBill / 2) * 100) / 100;
+      const sgst = Math.round((gstOnBill - cgst) * 100) / 100;
+      const money = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2 });
+      message += `CGST${halfPct ? ` (${halfPct}%)` : ""}: +₹${money(cgst)}\n`;
+      message += `SGST${halfPct ? ` (${halfPct}%)` : ""}: +₹${money(sgst)}\n`;
     }
 
     if (order.deliveryFee > 0) {
@@ -4325,6 +4327,30 @@ export default function POSBilling() {
                       : PAYMENT_LABELS[completedBillData.paymentMode as OrderPaymentMode] ?? "Cash"}
                   </span>
                 </div>
+
+                {completedBillData.isGst && Number(completedBillData.gstAmount) > 0 && (() => {
+                  const gst = Number(completedBillData.gstAmount) || 0;
+                  const halfPct = (Number(completedBillData.gstPercentage) || 0) / 2;
+                  const cgst = Math.round((gst / 2) * 100) / 100;
+                  const sgst = Math.round((gst - cgst) * 100) / 100;
+                  const fmt = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                  return (
+                    <div className="space-y-1 text-xs pb-2 border-b border-gray-100">
+                      <div className="flex justify-between">
+                        <span className="font-semibold text-gray-600">Subtotal</span>
+                        <span className="font-bold text-black">₹{fmt(completedBillData.subtotal)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="font-semibold text-gray-600">CGST @ {halfPct}%</span>
+                        <span className="font-bold text-black">₹{fmt(cgst)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="font-semibold text-gray-600">SGST @ {halfPct}%</span>
+                        <span className="font-bold text-black">₹{fmt(sgst)}</span>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="flex justify-between items-center text-xs">
                   <span className="font-semibold text-gray-600">

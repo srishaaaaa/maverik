@@ -90,6 +90,7 @@ import { DEFAULT_SHOP_SETTINGS } from "@/lib/shopProfile";
 import { Cormorant_Garamond } from "next/font/google";
 import type { PosPanel } from "@/lib/posAccess";
 import SettingsPanel from "./SettingsPanel";
+import { readLowStockPrefs } from "@/lib/alertPrefs";
 import LowStockAlarm, { type LowStockItem } from "./LowStockAlarm";
 import StockMovementsPanel from "./StockMovementsPanel";
 import { advanceCharges } from "@/lib/advanceCharges";
@@ -4127,7 +4128,8 @@ export default function POSBilling() {
                   onClick={() => {
                     setActiveTab("inventory");
                     setCompletedBillData(null);
-                    if (lowStockItems.length > 0) setShowLowStockAlarm(true);
+                    if (lowStockItems.length > 0 && readLowStockPrefs().popup)
+                      setShowLowStockAlarm(true);
                     if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
                     window.scrollTo({ top: 0, behavior: "instant" });
                   }}
@@ -5285,9 +5287,18 @@ export default function POSBilling() {
                                       className="w-full bg-white border border-black/10 focus:border-[var(--accent)] rounded-lg px-3 py-2 text-base font-bold text-[#000000] placeholder:text-[#000000] focus:outline-none transition-colors"
                                       value={splitValues[m] || ""}
                                       onWheel={(e) => e.currentTarget.blur()}
-                                      onChange={(e) =>
-                                        setSplitValue[m](parseFloat(e.target.value) || 0)
-                                      }
+                                      onChange={(e) => {
+                                        const typed = parseFloat(e.target.value) || 0;
+                                        setSplitValue[m](typed);
+                                        // Auto-fill the balance into the last other box.
+                                        const target = [...splitMethods].reverse().find((x) => x !== m);
+                                        if (!target) return;
+                                        const others = splitMethods
+                                          .filter((x) => x !== m && x !== target)
+                                          .reduce((acc, x) => acc + (splitValues[x] || 0), 0);
+                                        const rest = Math.round((grandTotal - typed - others) * 100) / 100;
+                                        setSplitValue[target](Math.max(0, rest));
+                                      }}
                                       placeholder="0.00"
                                     />
                                   </div>

@@ -215,8 +215,8 @@ export default async function InvoicePage({
             size: ${
               paper === "thermal"
                 ? size === "58"
-                  ? "58mm auto"
-                  : "80mm auto"
+                  ? "58mm 297mm"
+                  : "80mm 297mm"
                 : size === "a5"
                   ? "A5 portrait"
                   : "A4 portrait"
@@ -241,6 +241,11 @@ export default async function InvoicePage({
             width: 100% !important;
             padding: 0 !important;
           }
+          .thermal-sheet {
+            width: ${size === "58" ? "52mm" : "74mm"} !important;
+            max-width: none !important;
+            margin: 0 !important;
+          }
         }
       `}</style>
 
@@ -260,7 +265,11 @@ export default async function InvoicePage({
       )}
 
       {paper === "thermal" ? (
-        <div className={`invoice-sheet bg-white mx-auto text-black font-mono leading-tight p-3 ${size === "58" ? "w-[260px]" : "w-[320px]"}`}>
+        <div
+          className="invoice-sheet thermal-sheet bg-white mx-auto text-black font-mono leading-tight p-3 print:p-0 box-content"
+          style={{ width: size === "58" ? "52mm" : "74mm" }}
+          data-page-width={size === "58" ? "58" : "80"}
+        >
           {/* Thermal Receipt Layout */}
           <div className="text-center pb-3 border-b border-dashed border-black/40 mb-3">
             <h1 className="text-xl font-bold tracking-tight">{shop.shop_name}</h1>
@@ -271,7 +280,7 @@ export default async function InvoicePage({
           <div className="text-[11px] pb-3 border-b border-dashed border-black/40 mb-3 space-y-1">
             <div className="flex justify-between">
               <span className="font-bold">{order.is_gst ? "TAX INVOICE" : "INVOICE"}</span>
-              <span>#{order.id}</span>
+              <span className="text-right break-all">#{order.id}</span>
             </div>
             <div className="flex justify-between">
               <span>Date:</span>
@@ -330,6 +339,18 @@ export default async function InvoicePage({
                 <span>-{discountNum.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
               </div>
             )}
+            {order.is_gst && gstAmountNum > 0 && (
+              <>
+                <div className="flex justify-between">
+                  <span>CGST @ {halfGstRate}%:</span>
+                  <span>{inr(halfGstAmount)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>SGST @ {halfGstRate}%:</span>
+                  <span>{inr(gstAmountNum - halfGstAmount)}</span>
+                </div>
+              </>
+            )}
             {deliveryFeeNum > 0 && (
               <div className="flex justify-between">
                 <span>Delivery:</span>
@@ -342,7 +363,27 @@ export default async function InvoicePage({
             </div>
           </div>
           <div className="text-[10px] space-y-1 mb-3">
-            <p className="font-semibold text-center border-b border-dashed border-black/20 pb-2 mb-2">{paymentLabel}</p>
+            <p className="font-semibold text-center">{paymentLabel}</p>
+            {order.payment_mode === "SPLIT" &&
+              splitParts.map(([label, amt]) => (
+                <div key={label} className="flex justify-between">
+                  <span>{label}:</span>
+                  <span>{inr(amt)}</span>
+                </div>
+              ))}
+            {order.payment_mode === "CASH" && cashReceivedNum > 0 && (
+              <div className="flex justify-between">
+                <span>Cash received:</span>
+                <span>{inr(cashReceivedNum)}</span>
+              </div>
+            )}
+            {changeReturned > 0 && (
+              <div className="flex justify-between">
+                <span>Change returned:</span>
+                <span>{inr(changeReturned)}</span>
+              </div>
+            )}
+            <div className="border-b border-dashed border-black/20 pb-2 mb-2" />
             <p className="text-[9px] uppercase tracking-wider text-center text-gray-700">{numberToWords(grandTotalNum)}</p>
           </div>
           <div className="text-[11px] text-center pt-2 font-semibold italic">

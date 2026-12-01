@@ -88,6 +88,7 @@ import {
 } from "@/app/pos/actions";
 import { Product, Expense, ExpenseCategory, Category, AdvanceOrderWithRelations, AdvanceOrderStatus, ShopSettings, effectivePrice } from "@/lib/types";
 import { DEFAULT_SHOP_SETTINGS } from "@/lib/shopProfile";
+import { Cormorant_Garamond } from "next/font/google";
 import type { PosPanel } from "@/lib/posAccess";
 import SettingsPanel from "./SettingsPanel";
 import AttendancePanel from "./AttendancePanel";
@@ -95,6 +96,9 @@ import StaffPunch from "./StaffPunch";
 import LowStockAlarm, { type LowStockItem } from "./LowStockAlarm";
 import StockMovementsPanel from "./StockMovementsPanel";
 import { advanceCharges } from "@/lib/advanceCharges";
+
+// Display face for the sign-in screen.
+const loginSerif = Cormorant_Garamond({ subsets: ["latin"], weight: ["600"], display: "swap" });
 
 const EXPENSE_PAYMENT_MODES = ["CASH", "UPI", "CARD", "BANK", "OTHER"] as const;
 
@@ -764,7 +768,7 @@ export default function POSBilling() {
       result = await verifyPasscode(passcode);
     } catch (err) {
       console.error("Could not verify passcode:", err);
-      setPasscodeError("Could not sign in. Check your connection and try again.");
+      setPasscodeError("Sign-in is unavailable right now. Check your connection. If it continues, the server may not be reaching the database.");
       return;
     } finally {
       setIsVerifying(false);
@@ -2891,85 +2895,115 @@ export default function POSBilling() {
 
   if (!isAuthorized) {
     return (
-      <div className="min-h-dvh flex flex-col items-center justify-center p-4 font-sans bg-[radial-gradient(ellipse_at_top,var(--accent-softer),#F4F4F5_65%)]">
-        <div className="w-full max-w-sm bg-white rounded-3xl border border-black/5 shadow-[0_24px_60px_-20px_rgba(24,24,27,0.25)] px-6 py-8 sm:px-8 sm:py-10 flex flex-col items-center text-center">
-          {/* Logo: shown as-is, so round and square uploads both fit uncropped */}
-          <div className="w-28 h-28 mb-5">
-            {shopSettingsLoaded && (
-              <img
-                src={shopSettings.logo_data_url || "/logo.png"}
-                alt={`${shopSettings.shop_name} Logo`}
-                className="w-full h-full object-contain drop-shadow-md animate-in fade-in duration-300"
-              />
+      <div className="relative min-h-dvh overflow-hidden flex flex-col items-center justify-center px-4 pt-8 pb-28 sm:pb-8 font-sans bg-[#121214] text-white">
+        {/* Ambient light in the brand colours */}
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_15%_0%,color-mix(in_srgb,var(--accent)_24%,transparent),transparent_55%),radial-gradient(ellipse_at_90%_100%,color-mix(in_srgb,var(--accent)_16%,transparent),transparent_50%)]" />
+
+        <div className="relative w-full max-w-md lg:max-w-4xl grid lg:grid-cols-2 rounded-[2rem] overflow-hidden border border-white/10 bg-[#19191C]/90 backdrop-blur-xl shadow-[0_40px_120px_-30px_rgba(0,0,0,0.9)]">
+          <div aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[var(--accent)] to-transparent" />
+
+          {/* Brand panel */}
+          <div className="relative flex flex-col items-center justify-center text-center px-8 pt-10 pb-2 lg:py-16 lg:bg-gradient-to-br lg:from-[#393A3C]/45 lg:to-transparent lg:border-r lg:border-white/10">
+            {/* Logo inside two fine rings; shown uncropped so any upload fits */}
+            <div className="relative w-32 h-32 lg:w-44 lg:h-44">
+              <div aria-hidden className="absolute -inset-3 rounded-full border border-white/10" />
+              <div aria-hidden className="absolute -inset-6 rounded-full border border-white/[0.05]" />
+              <div aria-hidden className="absolute inset-2 rounded-full bg-[var(--accent)] opacity-25 blur-3xl" />
+              {shopSettingsLoaded && (
+                <img
+                  src={shopSettings.logo_data_url || "/logo.png"}
+                  alt={`${shopSettings.shop_name} Logo`}
+                  className="relative w-full h-full object-contain drop-shadow-[0_18px_30px_rgba(0,0,0,0.55)] animate-in fade-in duration-700"
+                />
+              )}
+            </div>
+
+            <h1 className={`${loginSerif.className} mt-10 text-4xl lg:text-5xl font-semibold tracking-wide leading-tight`}>
+              {shopSettings.shop_name}
+            </h1>
+            <div aria-hidden className="mt-4 flex items-center gap-3">
+              <span className="h-px w-12 bg-gradient-to-r from-transparent to-white/40" />
+              <span className="w-1.5 h-1.5 rotate-45 bg-[var(--accent)]" />
+              <span className="h-px w-12 bg-gradient-to-l from-transparent to-white/40" />
+            </div>
+            {shopSettings.tagline && (
+              <p className="mt-4 text-sm text-white/70">{shopSettings.tagline}</p>
+            )}
+            {shopSettings.location && (
+              <p className="mt-4 text-[10px] font-medium uppercase tracking-[0.3em] text-white/50">
+                {shopSettings.location}
+              </p>
             )}
           </div>
 
-          <h1 className="text-2xl font-extrabold tracking-tight text-zinc-900 leading-tight">
-            {shopSettings.shop_name}
-          </h1>
-          <p className="mt-1.5 text-zinc-500 text-[11px] font-semibold uppercase tracking-[0.2em]">
-            POS Terminal{shopSettings.tagline ? ` • ${shopSettings.tagline}` : ""}
-          </p>
+          {/* Sign-in panel */}
+          <div className="flex flex-col justify-center px-7 py-10 sm:px-12 lg:py-16">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.35em] text-white/50">
+              POS Terminal
+            </p>
+            <h2 className={`${loginSerif.className} mt-2 text-3xl font-semibold`}>Welcome back</h2>
+            <p className="mt-2 text-sm text-white/55">Enter your passcode to continue.</p>
 
-          <form onSubmit={handleVerifyPasscode} className="w-full mt-8 text-left">
-            <label htmlFor="pos-passcode" className="block text-xs font-semibold text-zinc-700 mb-2">
-              Security passcode
-            </label>
-            <div className="relative group">
-              <Lock className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400 group-focus-within:text-[var(--accent)] transition-colors" />
-              <input
-                id="pos-passcode"
-                type={showPasscode ? "text" : "password"}
-                name="update-pos-passcode"
-                autoComplete="new-password"
-                placeholder="Enter passcode"
-                aria-invalid={Boolean(passcodeError)}
-                aria-describedby={passcodeError ? "pos-passcode-error" : undefined}
-                className="w-full h-12 bg-zinc-50 border border-zinc-200 hover:border-zinc-300 focus:border-[var(--accent)] focus:bg-white focus:ring-4 focus:ring-[var(--accent)]/15 rounded-xl pl-11 pr-12 text-base text-zinc-900 placeholder:text-zinc-400 focus:outline-none transition-all"
-                value={passcode}
-                onChange={(e) => {
-                  setPasscode(e.target.value);
-                  if (passcodeError) setPasscodeError("");
-                }}
-                autoFocus
-              />
-              <button
-                type="button"
-                onClick={() => setShowPasscode(!showPasscode)}
-                aria-label={showPasscode ? "Hide passcode" : "Show passcode"}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors cursor-pointer"
-              >
-                {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-            {passcodeError && (
-              <p id="pos-passcode-error" role="alert" className="text-xs text-red-700 font-semibold mt-2 animate-in fade-in slide-in-from-top-1">
-                {passcodeError}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={isVerifying}
-              className="mt-5 w-full h-12 bg-[var(--accent)] hover:bg-[var(--accent-strong)] active:scale-[0.99] disabled:opacity-70 disabled:cursor-wait text-[var(--accent-on)] rounded-xl font-bold text-sm tracking-wide transition-all shadow-lg shadow-[var(--accent)]/25 flex items-center justify-center gap-2 group cursor-pointer"
-            >
-              {isVerifying ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Signing in...
-                </>
-              ) : (
-                <>
-                  Sign in
-                  <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </>
+            <form onSubmit={handleVerifyPasscode} className="mt-8">
+              <label htmlFor="pos-passcode" className="block text-[10px] font-semibold uppercase tracking-[0.25em] text-white/70 mb-3">
+                Security passcode
+              </label>
+              <div className="relative group">
+                <Lock className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-white/40 group-focus-within:text-[var(--accent)] transition-colors" />
+                <input
+                  id="pos-passcode"
+                  type={showPasscode ? "text" : "password"}
+                  name="update-pos-passcode"
+                  autoComplete="new-password"
+                  placeholder="Enter passcode"
+                  aria-invalid={Boolean(passcodeError)}
+                  aria-describedby={passcodeError ? "pos-passcode-error" : undefined}
+                  className="w-full h-14 bg-white/[0.04] border border-white/15 hover:border-white/30 focus:border-[var(--accent)] focus:bg-white/[0.07] focus:ring-4 focus:ring-[var(--accent)]/20 rounded-xl pl-11 pr-12 text-base tracking-wider text-white placeholder:text-white/35 placeholder:tracking-normal focus:outline-none transition-all [&::-ms-reveal]:hidden"
+                  value={passcode}
+                  onChange={(e) => {
+                    setPasscode(e.target.value);
+                    if (passcodeError) setPasscodeError("");
+                  }}
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasscode(!showPasscode)}
+                  aria-label={showPasscode ? "Hide passcode" : "Show passcode"}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-lg flex items-center justify-center text-white/40 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              {passcodeError && (
+                <p id="pos-passcode-error" role="alert" className="mt-3 rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs leading-relaxed text-red-200 animate-in fade-in slide-in-from-top-1">
+                  {passcodeError}
+                </p>
               )}
-            </button>
-          </form>
+
+              <button
+                type="submit"
+                disabled={isVerifying}
+                className="mt-6 w-full h-14 bg-gradient-to-b from-[var(--accent)] to-[var(--accent-strong)] hover:brightness-110 active:scale-[0.99] disabled:opacity-70 disabled:cursor-wait text-[var(--accent-on)] rounded-xl font-semibold text-xs uppercase tracking-[0.3em] transition-all shadow-[0_18px_40px_-14px_var(--accent)] flex items-center justify-center gap-3 group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                {isVerifying ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Signing in
+                  </>
+                ) : (
+                  <>
+                    Sign in
+                    <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  </>
+                )}
+              </button>
+            </form>
+          </div>
         </div>
 
         {/* Footnote */}
-        <div className="mt-6 text-zinc-400 text-[10px] font-semibold tracking-widest uppercase">
+        <div className="relative mt-8 text-white/35 text-[10px] font-medium tracking-[0.3em] uppercase text-center">
           {shopSettings.shop_name} Terminal v1.0
         </div>
       </div>

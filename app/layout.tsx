@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Poppins } from "next/font/google";
 import "./globals.css";
 import PWAHandler from "./components/PWAHandler";
-import { getShopSettings, shopLogoSrc, accentCssVars, normalizeHex, DEFAULT_ACCENT } from "@/lib/shopSettings";
+import { getShopSettings, shopLogoSrc, shopAppIconSrc, accentCssVars, normalizeHex, DEFAULT_ACCENT } from "@/lib/shopSettings";
 
 const poppins = Poppins({
   variable: "--font-poppins",
@@ -38,7 +38,7 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     icons: {
       icon: logo,
-      apple: logo,
+      apple: shopAppIconSrc(shop),
     },
   };
 }
@@ -62,7 +62,7 @@ export default async function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content={shop.shop_name} />
-        <link rel="apple-touch-icon" href={logo} />
+        <link rel="apple-touch-icon" href={shopAppIconSrc(shop)} />
       </head>
       <body className="min-h-full flex flex-col">
         {children}

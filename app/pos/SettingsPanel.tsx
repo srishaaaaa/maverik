@@ -508,7 +508,7 @@ export default function SettingsPanel({
               <ImageIcon className="w-3.5 h-3.5" /> Shop Logo
             </p>
             <div className="flex items-center gap-4">
-              <div className="w-20 h-20 rounded-2xl bg-white border border-[var(--accent)]/30 shadow-sm flex items-center justify-center p-2 shrink-0">
+              <div className="w-20 h-20 flex items-center justify-center shrink-0">
                 <img
                   src={logoPreview}
                   alt="Shop logo preview"

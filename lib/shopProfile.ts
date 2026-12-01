@@ -123,6 +123,10 @@ export const instagramUrl = (input: string): string => {
 export const shopLogoSrc = (settings: ShopSettings): string =>
   settings.logo_data_url || '/logo.png';
 
+/** Home-screen icon: the bundled logo has a square version with filled corners. */
+export const shopAppIconSrc = (settings: ShopSettings): string =>
+  settings.logo_data_url || '/app-icon.png';
+
 /**
  * Phone split for invoice headers, e.g. 8072575328 -> +91 80725 75328.
  * Several numbers can be entered separated by "/" or ",".

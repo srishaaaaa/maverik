@@ -1,4 +1,4 @@
-import { getShopSettings, shopLogoSrc, normalizeHex, DEFAULT_ACCENT } from "@/lib/shopSettings";
+import { getShopSettings, shopAppIconSrc, normalizeHex, DEFAULT_ACCENT } from "@/lib/shopSettings";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   const shop = await getShopSettings();
-  const icon = shopLogoSrc(shop);
+  const icon = shopAppIconSrc(shop);
   const iconType = icon.startsWith("data:")
     ? icon.slice(5, icon.indexOf(";"))
     : icon.endsWith(".svg")
@@ -28,7 +28,7 @@ export async function GET() {
     orientation: "any",
     scope: "/",
     icons: [
-      { src: icon, sizes: "any", type: iconType, purpose: "any" },
+      { src: shop.logo_data_url || "/logo.png", sizes: "512x512", type: iconType, purpose: "any" },
       { src: icon, sizes: "512x512", type: iconType, purpose: "maskable" },
     ],
   };

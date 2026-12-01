@@ -84,6 +84,7 @@ import {
   finalizeAdvanceOrder,
   setAdvanceOrderStatus,
   fetchPosData,
+  fetchShopSettings,
 } from "@/app/pos/actions";
 import { Product, Expense, ExpenseCategory, Category, AdvanceOrderWithRelations, AdvanceOrderStatus, ShopSettings, effectivePrice } from "@/lib/types";
 import { DEFAULT_SHOP_SETTINGS } from "@/lib/shopProfile";
@@ -535,6 +536,14 @@ export default function POSBilling() {
   // The defaults point at the bundled /logo.png, so logos stay hidden until the
   // real settings arrive — otherwise the old logo flashes before the uploaded one.
   const [shopSettingsLoaded, setShopSettingsLoaded] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+  // The login screen needs the shop name and logo before the POS data loads.
+  useEffect(() => {
+    fetchShopSettings()
+      .then(setShopSettings)
+      .catch((err) => console.error("Could not load shop profile:", err))
+      .finally(() => setShopSettingsLoaded(true));
+  }, []);
   const [isOnline, setIsOnline] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -748,7 +757,18 @@ export default function POSBilling() {
 
   const handleVerifyPasscode = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const result = await verifyPasscode(passcode);
+    if (isVerifying) return;
+    setIsVerifying(true);
+    let result: Awaited<ReturnType<typeof verifyPasscode>>;
+    try {
+      result = await verifyPasscode(passcode);
+    } catch (err) {
+      console.error("Could not verify passcode:", err);
+      setPasscodeError("Could not sign in. Check your connection and try again.");
+      return;
+    } finally {
+      setIsVerifying(false);
+    }
     if (result && result.success) {
       sessionStorage.setItem("pos_authorized", "true");
       sessionStorage.setItem("pos_role", result.role);
@@ -2871,109 +2891,85 @@ export default function POSBilling() {
 
   if (!isAuthorized) {
     return (
-      <div className="min-h-screen bg-[#FFFFFF] flex flex-col items-center justify-center p-4 relative overflow-hidden font-sans">
-        {/* Custom luxury grid pattern overlay */}
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,var(--accent)/0.03_1px,transparent_1px),linear-gradient(to_bottom,var(--accent)/0.03_1px,transparent_1px)] bg-[size:4rem_4rem]" />
-
-        {/* Abstract Background Orbs */}
-        <div className="absolute top-[-20%] left-[-20%] w-[600px] h-[600px] bg-[var(--accent)]/10 rounded-full blur-[150px] animate-pulse" />
-        <div
-          className="absolute bottom-[-20%] right-[-20%] w-[600px] h-[600px] bg-[var(--accent)]/10 rounded-full blur-[150px] animate-pulse"
-          style={{ animationDelay: "2s" }}
-        />
-
-        {/* Main Card Container */}
-        <div className="relative z-10 w-full max-w-md bg-white border border-[var(--accent)]/30 rounded-[2.5rem] p-8 md:p-10 shadow-[0_30px_70px_rgba(63,63,70,0.1)] overflow-hidden group flex flex-col items-center text-center">
-          {/* Card top border gradient accent */}
-          <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[var(--accent)] via-[var(--accent)] to-[var(--accent)]" />
-
-          {/* Logo with Gradient Hover Glow */}
-          <div className="relative group mb-6">
-            <div className="absolute -inset-1.5 bg-gradient-to-r from-[var(--accent)] to-[var(--accent)] rounded-2xl blur opacity-30 group-hover:opacity-50 transition duration-1000 group-hover:duration-200"></div>
-            <div className="relative w-24 h-24 bg-white rounded-2xl border border-[var(--accent)]/30 shadow-lg overflow-hidden flex items-center justify-center">
-              {shopSettingsLoaded && (
-                <img
-                  src={shopSettings.logo_data_url || "/logo.png"}
-                  alt={`${shopSettings.shop_name} Logo`}
-                  className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500 animate-in fade-in duration-300"
-                />
-              )}
-            </div>
+      <div className="min-h-dvh flex flex-col items-center justify-center p-4 font-sans bg-[radial-gradient(ellipse_at_top,var(--accent-softer),#F4F4F5_65%)]">
+        <div className="w-full max-w-sm bg-white rounded-3xl border border-black/5 shadow-[0_24px_60px_-20px_rgba(24,24,27,0.25)] px-6 py-8 sm:px-8 sm:py-10 flex flex-col items-center text-center">
+          {/* Logo: shown as-is, so round and square uploads both fit uncropped */}
+          <div className="w-28 h-28 mb-5">
+            {shopSettingsLoaded && (
+              <img
+                src={shopSettings.logo_data_url || "/logo.png"}
+                alt={`${shopSettings.shop_name} Logo`}
+                className="w-full h-full object-contain drop-shadow-md animate-in fade-in duration-300"
+              />
+            )}
           </div>
 
-          {/* Title */}
-          <h1 className="text-3xl font-serif text-[var(--accent)] tracking-tight leading-tight mb-2">
+          <h1 className="text-2xl font-extrabold tracking-tight text-zinc-900 leading-tight">
             {shopSettings.shop_name}
           </h1>
-          <p className="text-[#1C1917]/50 text-xs font-bold uppercase tracking-[0.2em] mb-8">
+          <p className="mt-1.5 text-zinc-500 text-[11px] font-semibold uppercase tracking-[0.2em]">
             POS Terminal{shopSettings.tagline ? ` • ${shopSettings.tagline}` : ""}
           </p>
 
-          {/* Form */}
-          <form
-            onSubmit={handleVerifyPasscode}
-            className="w-full space-y-6 text-left"
-          >
-            <div className="space-y-3">
-              <label className="text-[9px] font-bold text-[var(--accent)] uppercase tracking-[0.25em] ml-1">
-                Security Passcode
-              </label>
-              <div className="relative group/input">
-                <div className="absolute left-5 top-1/2 -translate-y-1/2 text-[var(--accent)] group-focus-within/input:text-[var(--accent)] transition-colors">
-                  <Lock className="w-4 h-4" />
-                </div>
-                <input
-                  type={showPasscode ? "text" : "password"}
-                  name="update-pos-passcode"
-                  autoComplete="new-password"
-                  placeholder="••••••••"
-                  className="w-full bg-[#FAFAFA] border border-black/10 hover:border-[var(--accent)]/50 focus:border-[var(--accent)] focus:bg-white rounded-2xl pl-13 pr-13 py-3.5 text-[var(--accent)] font-mono tracking-widest text-lg focus:outline-none transition-all placeholder:text-black/20"
-                  value={passcode}
-                  onChange={(e) => {
-                    setPasscode(e.target.value);
-                    if (passcodeError) setPasscodeError("");
-                  }}
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPasscode(!showPasscode)}
-                  className="absolute right-5 top-1/2 -translate-y-1/2 text-black/30 hover:text-[var(--accent)] transition-colors cursor-pointer"
-                >
-                  {showPasscode ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
-              {passcodeError && (
-                <p className="text-xs text-[#27272A] font-bold mt-2 ml-1 animate-in fade-in slide-in-from-top-1">
-                  {passcodeError}
-                </p>
-              )}
+          <form onSubmit={handleVerifyPasscode} className="w-full mt-8 text-left">
+            <label htmlFor="pos-passcode" className="block text-xs font-semibold text-zinc-700 mb-2">
+              Security passcode
+            </label>
+            <div className="relative group">
+              <Lock className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400 group-focus-within:text-[var(--accent)] transition-colors" />
+              <input
+                id="pos-passcode"
+                type={showPasscode ? "text" : "password"}
+                name="update-pos-passcode"
+                autoComplete="new-password"
+                placeholder="Enter passcode"
+                aria-invalid={Boolean(passcodeError)}
+                aria-describedby={passcodeError ? "pos-passcode-error" : undefined}
+                className="w-full h-12 bg-zinc-50 border border-zinc-200 hover:border-zinc-300 focus:border-[var(--accent)] focus:bg-white focus:ring-4 focus:ring-[var(--accent)]/15 rounded-xl pl-11 pr-12 text-base text-zinc-900 placeholder:text-zinc-400 focus:outline-none transition-all"
+                value={passcode}
+                onChange={(e) => {
+                  setPasscode(e.target.value);
+                  if (passcodeError) setPasscodeError("");
+                }}
+                autoFocus
+              />
+              <button
+                type="button"
+                onClick={() => setShowPasscode(!showPasscode)}
+                aria-label={showPasscode ? "Hide passcode" : "Show passcode"}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors cursor-pointer"
+              >
+                {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
+            {passcodeError && (
+              <p id="pos-passcode-error" role="alert" className="text-xs text-red-700 font-semibold mt-2 animate-in fade-in slide-in-from-top-1">
+                {passcodeError}
+              </p>
+            )}
 
             <button
               type="submit"
-              className="w-full py-4 bg-gradient-to-r from-[var(--accent)] via-[var(--accent)] to-[var(--accent)] hover:brightness-105 active:scale-[0.98] text-white rounded-2xl font-bold text-xs uppercase tracking-[0.2em] transition-all shadow-[0_10px_30px_rgba(63,63,70,0.2)] flex items-center justify-center gap-3 mt-4 group cursor-pointer border border-[var(--accent)]/30"
+              disabled={isVerifying}
+              className="mt-5 w-full h-12 bg-[var(--accent)] hover:bg-[var(--accent-strong)] active:scale-[0.99] disabled:opacity-70 disabled:cursor-wait text-[var(--accent-on)] rounded-xl font-bold text-sm tracking-wide transition-all shadow-lg shadow-[var(--accent)]/25 flex items-center justify-center gap-2 group cursor-pointer"
             >
-              Authenticate
-              <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform text-white" />
+              {isVerifying ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Signing in...
+                </>
+              ) : (
+                <>
+                  Sign in
+                  <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                </>
+              )}
             </button>
           </form>
-
-          {/* Status Badge */}
-          <div className="mt-8 inline-flex items-center gap-2 px-3 py-1 bg-[var(--accent)]/10 border border-[var(--accent)]/30 rounded-full shadow-sm">
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse" />
-            <span className="text-[8px] font-bold text-[var(--accent)] tracking-[0.15em] uppercase">
-              SYSTEM ONLINE • ENCRYPTED
-            </span>
-          </div>
         </div>
 
         {/* Footnote */}
-        <div className="mt-6 text-[#1C1917]/30 text-[9px] font-bold tracking-widest uppercase">
+        <div className="mt-6 text-zinc-400 text-[10px] font-semibold tracking-widest uppercase">
           {shopSettings.shop_name} Terminal v1.0
         </div>
       </div>
@@ -4101,7 +4097,7 @@ export default function POSBilling() {
             {/* Header branding */}
             <div className="p-6 border-b border-white/20 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-xl flex items-center justify-center shadow-md overflow-hidden shrink-0 border border-white/25">
+                <div className="w-12 h-12 flex items-center justify-center shrink-0">
                   {shopSettingsLoaded && (
                     <img
                       src={shopSettings.logo_data_url || "/logo.png"}

@@ -1,5 +1,5 @@
 // Bumped to v5 so installed PWA clients drop cached copies of the old logo.
-const CACHE_NAME = 'maaviks-pos-v5';
+const CACHE_NAME = 'maaviks-pos-v6';
 const ASSETS_TO_CACHE = [
   '/store',
   '/manifest.json',

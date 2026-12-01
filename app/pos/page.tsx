@@ -934,8 +934,6 @@ export default function POSBilling() {
   const [newCatStock, setNewCatStock] = useState<number | "">(0);
   const [newCatLowStock, setNewCatLowStock] = useState<number | "">(0);
   // Automatic offer applied on billing.
-  const [newCatOfferPct, setNewCatOfferPct] = useState<number | "">("");
-  const [newCatOfferPrice, setNewCatOfferPrice] = useState<number | "">("");
   const [newCatActive, setNewCatActive] = useState(true);
   const [newCatTamil, setNewCatTamil] = useState("");
   const [newCatBarcode, setNewCatBarcode] = useState("");
@@ -1182,8 +1180,6 @@ export default function POSBilling() {
     setNewCatCategory("");
     setNewCatStock(0);
     setNewCatLowStock(0);
-    setNewCatOfferPct("");
-    setNewCatOfferPrice("");
     setNewCatActive(true);
     setNewCatTamil("");
     setNewCatBarcode("");
@@ -1200,8 +1196,6 @@ export default function POSBilling() {
     setNewCatCost(catItem.costPrice ?? "");
     setNewCatStock(catItem.stock ?? 0);
     setNewCatLowStock(catItem.lowStockAlert ?? 0);
-    setNewCatOfferPct(catItem.offerPct ?? "");
-    setNewCatOfferPrice(catItem.offerPrice ?? "");
     setNewCatActive(catItem.isActive === undefined ? true : catItem.isActive);
     setNewCatTamil(catItem.tamilName || "");
     setNewCatBarcode(catItem.barcode || "");
@@ -1296,14 +1290,6 @@ export default function POSBilling() {
     }
   };
 
-  // Offer price preview: derived from the price + % until the user overrides it.
-  const computedOfferPrice = useMemo(() => {
-    const pct = Number(newCatOfferPct) || 0;
-    const base = Number(newCatPrice) || 0;
-    if (pct <= 0) return 0;
-    return Math.round((base - (base * pct) / 100) * 100) / 100;
-  }, [newCatOfferPct, newCatPrice]);
-
   const addToCatalog = async () => {
     if (!newCatName.trim()) {
       alert("Product name is required.");
@@ -1322,26 +1308,6 @@ export default function POSBilling() {
       return;
     }
 
-    // An offer can be entered as a % or as a fixed offer price; the other is
-    // derived so the bill can show original price, saving and offer price.
-    let offerPct = Number(newCatOfferPct) || 0;
-    let offerPrice: number | null = null;
-    const typedOfferPrice = newCatOfferPrice === "" ? null : Number(newCatOfferPrice);
-    if (offerPct > 0) {
-      offerPrice =
-        typedOfferPrice ?? Math.round((priceNum - (priceNum * offerPct) / 100) * 100) / 100;
-    } else if (typedOfferPrice !== null && typedOfferPrice > 0) {
-      offerPrice = typedOfferPrice;
-      offerPct = Math.round(((priceNum - typedOfferPrice) / priceNum) * 10000) / 100;
-    }
-    if (offerPct > 100) {
-      alert("The offer discount cannot be more than 100%.");
-      return;
-    }
-    if (offerPrice !== null && (offerPrice <= 0 || offerPrice >= priceNum)) {
-      alert("The offer price must be more than ₹0 and less than the original price.");
-      return;
-    }
 
     // Variants: named rows only; names must be unique within the product.
     const variantRows = newCatHasVariants ? newCatVariants.filter((v) => v.name.trim()) : [];
@@ -1397,8 +1363,8 @@ export default function POSBilling() {
       current_stock:
         variantRows.length > 0 ? variantStockTotal : newCatStock === "" ? 0 : Number(newCatStock),
       low_stock_alert: newCatLowStock === "" ? 0 : Number(newCatLowStock),
-      offer_discount_pct: offerPct,
-      offer_price: offerPrice,
+      offer_discount_pct: 0,
+      offer_price: null,
       is_active: newCatActive,
     };
 
@@ -3876,66 +3842,6 @@ export default function POSBilling() {
                 Cost price is for your records only — it is never used in billing.
               </p>
 
-              {/* Automatic offer — applied whenever the item is added to a bill */}
-              <div className="border border-amber-200 bg-amber-50/60 rounded-xl p-3.5 space-y-3">
-                <p className="text-[10px] font-bold text-amber-800 uppercase tracking-widest flex items-center gap-1.5">
-                  <Tag className="w-3.5 h-3.5" />
-                  Product Special Offer (Automatic on Billing)
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-bold text-amber-900/70 uppercase tracking-widest mb-1.5">
-                      Offer Discount (%)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      placeholder="e.g. 10"
-                      className="w-full bg-white border border-amber-200 focus:border-amber-400 rounded-lg px-3.5 py-2.5 text-sm font-bold text-black focus:outline-none transition-colors"
-                      value={newCatOfferPct}
-                      onWheel={(e) => e.currentTarget.blur()}
-                      onChange={(e) => {
-                        setNewCatOfferPct(
-                          e.target.value === "" ? "" : parseFloat(e.target.value),
-                        );
-                        // The offer price is re-derived from the new %.
-                        setNewCatOfferPrice("");
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-amber-900/70 uppercase tracking-widest mb-1.5">
-                      Discounted Offer Price (₹)
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      placeholder={
-                        Number(newCatOfferPct) > 0
-                          ? String(computedOfferPrice)
-                          : "Offer Price"
-                      }
-                      className="w-full bg-white border border-amber-200 focus:border-amber-400 rounded-lg px-3.5 py-2.5 text-sm font-bold text-black focus:outline-none transition-colors"
-                      value={newCatOfferPrice}
-                      onWheel={(e) => e.currentTarget.blur()}
-                      onChange={(e) => {
-                        setNewCatOfferPrice(
-                          e.target.value === "" ? "" : parseFloat(e.target.value),
-                        );
-                        // A fixed offer price sets the % (derived on save).
-                        setNewCatOfferPct("");
-                      }}
-                    />
-                  </div>
-                </div>
-                <p className="text-[9px] text-amber-800/80 font-semibold">
-                  Whenever this product is
-                  added to a bill, the offer price is applied automatically and shown
-                  on the invoice.
-                </p>
-              </div>
-
               {/* Variants: sizes / colours / SKUs */}
               {(() => {
                 const cols =
@@ -4065,8 +3971,6 @@ export default function POSBilling() {
                         <p className="text-[9px] text-gray-400 font-semibold">
                           Blank price or cost uses the product&apos;s original / cost price. Product stock
                           is the total of all variants.
-                          {(Number(newCatOfferPct) > 0 || newCatOfferPrice !== "") &&
-                            " The offer % applies to every variant's price."}
                         </p>
                       </>
                     )}

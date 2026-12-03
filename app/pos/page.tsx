@@ -77,6 +77,7 @@ import {
   finalizeAdvanceOrder,
   setAdvanceOrderStatus,
   setAdvanceDeliveryDate,
+  advanceOrderIdExists,
   fetchPosData,
   fetchShopSettings,
 } from "@/app/pos/actions";
@@ -867,12 +868,15 @@ export default function POSBilling() {
   // ADVANCE ORDERS — deposit-only holds
   // ─────────────────────────────────────────
 
-  // Format: DEP-YYYYMMDD-NNNN. Sequential-looking, unique enough for one shop.
-  const generateAdvanceOrderId = () => {
-    const d = new Date();
-    const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    return `DEP-${ymd}-${rand}`;
+  // Format: DEP-YYYY-NNNNN (e.g. DEP-2026-87472). Retries if the number is taken.
+  const generateAdvanceOrderId = async () => {
+    const year = new Date().getFullYear();
+    let id = "";
+    for (let attempt = 0; attempt < 5; attempt++) {
+      id = `DEP-${year}-${Math.floor(10000 + Math.random() * 90000)}`;
+      if (!(await advanceOrderIdExists(id))) break;
+    }
+    return id;
   };
 
   const openAdvanceSaveModal = () => {
@@ -906,9 +910,9 @@ export default function POSBilling() {
       return;
     }
 
-    const advId = generateAdvanceOrderId();
     setIsSavingAdvance(true);
     try {
+      const advId = await generateAdvanceOrderId();
       await createAdvanceOrder({
         advanceOrderId: advId,
         customerName: customerName || "Guest",

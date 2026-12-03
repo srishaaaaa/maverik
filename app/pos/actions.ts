@@ -325,6 +325,11 @@ export async function setAdvanceOrderStatus(id: string, status: AdvanceOrderStat
   return await dbStore.updateAdvanceOrderStatus(id, status);
 }
 
+export async function setAdvanceDeliveryDate(id: string, date: string | null): Promise<void> {
+  const clean = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
+  return await dbStore.updateAdvanceDeliveryDate(id, clean);
+}
+
 export async function cancelAdvanceOrder(id: string): Promise<void> {
   return await dbStore.cancelAdvanceOrder(id);
 }

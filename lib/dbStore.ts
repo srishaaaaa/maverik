@@ -319,7 +319,7 @@ export const dbStore = {
   async listAdvanceOrders(): Promise<AdvanceOrderWithRelations[]> {
     await this.ensureAdvanceSchema();
     const rows = await sql`
-      SELECT a.*, c.name AS customer_name, c.phone AS customer_phone, c.address AS customer_address
+      SELECT a.*, a.delivery_date::text AS delivery_date, c.name AS customer_name, c.phone AS customer_phone, c.address AS customer_address
       FROM advance_orders a
       JOIN customers c ON c.id = a.customer_id
       ORDER BY a.created_at DESC
@@ -340,7 +340,7 @@ export const dbStore = {
   async getAdvanceOrder(id: string): Promise<AdvanceOrderWithRelations | null> {
     await this.ensureAdvanceSchema();
     const rows = await sql`
-      SELECT a.*, c.name AS customer_name, c.phone AS customer_phone, c.address AS customer_address
+      SELECT a.*, a.delivery_date::text AS delivery_date, c.name AS customer_name, c.phone AS customer_phone, c.address AS customer_address
       FROM advance_orders a
       JOIN customers c ON c.id = a.customer_id
       WHERE a.id = ${id}
@@ -422,6 +422,10 @@ export const dbStore = {
 
   async updateAdvanceOrderStatus(id: string, status: AdvanceOrderStatus): Promise<void> {
     await sql`UPDATE advance_orders SET status = ${status} WHERE id = ${id}`;
+  },
+
+  async updateAdvanceDeliveryDate(id: string, date: string | null): Promise<void> {
+    await sql`UPDATE advance_orders SET delivery_date = ${date} WHERE id = ${id}`;
   },
 
   async cancelAdvanceOrder(id: string): Promise<void> {

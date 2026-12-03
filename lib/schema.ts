@@ -11,7 +11,7 @@ import { sql } from './db';
  * Adding a migration: append statements to `migrations()` and bump
  * SCHEMA_VERSION. Statements must stay idempotent (IF NOT EXISTS etc.).
  */
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 const migrations = () => [
   sql`
@@ -41,6 +41,8 @@ const migrations = () => [
     )
   `,
   sql`ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS accent_color TEXT NOT NULL DEFAULT '#EC1F24'`,
+  // v6: HSN/SAC code printed on GST invoices (Settings).
+  sql`ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS hsn_code TEXT NOT NULL DEFAULT ''`,
 
   // Catalogue items: name, description and default price only.
   sql`DROP TABLE IF EXISTS stock_movements`,

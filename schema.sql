@@ -161,6 +161,7 @@ CREATE TABLE IF NOT EXISTS shop_settings (
   business_hours TEXT NOT NULL DEFAULT '',
   services       TEXT NOT NULL DEFAULT '',
   gstin          TEXT NOT NULL DEFAULT '',
+  hsn_code       TEXT NOT NULL DEFAULT '',
   accent_color   TEXT NOT NULL DEFAULT '#EC1F24',
   logo_data_url  TEXT,
   updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()

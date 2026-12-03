@@ -102,6 +102,7 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   business_hours: 'Open Daily',
   services: '',
   gstin: '',
+  hsn_code: '',
   accent_color: DEFAULT_ACCENT,
   logo_data_url: null,
 };

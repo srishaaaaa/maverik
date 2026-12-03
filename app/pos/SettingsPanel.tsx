@@ -507,6 +507,15 @@ export default function SettingsPanel({
               mono
               onChange={(v) => setField("gstin", v)}
             />
+            <TextField
+              id="set-hsn"
+              label="HSN / SAC Code (on GST invoices)"
+              icon={<Hash className="w-3.5 h-3.5" />}
+              value={form.hsn_code}
+              placeholder="Optional — leave blank to hide"
+              mono
+              onChange={(v) => setField("hsn_code", v)}
+            />
           </div>
 
           {/* Logo uploader */}

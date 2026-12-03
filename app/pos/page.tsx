@@ -4592,7 +4592,7 @@ export default function POSBilling() {
               <>
                 {/* Search and Filters Bar */}
                 <div className="bg-white border-2 border-black/10 rounded-xl p-4 mb-6 shadow-sm flex flex-wrap gap-4 items-center justify-between">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 w-full">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 w-full">
                     <div>
                       <label className="block text-[9px] font-bold text-[#000000] uppercase tracking-wider mb-1">
                         Search Order ID

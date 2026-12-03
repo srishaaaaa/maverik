@@ -162,6 +162,7 @@ CREATE TABLE IF NOT EXISTS shop_settings (
   services       TEXT NOT NULL DEFAULT '',
   gstin          TEXT NOT NULL DEFAULT '',
   hsn_code       TEXT NOT NULL DEFAULT '',
+  default_gst_pct NUMERIC NOT NULL DEFAULT 18,
   accent_color   TEXT NOT NULL DEFAULT '#EC1F24',
   logo_data_url  TEXT,
   updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()

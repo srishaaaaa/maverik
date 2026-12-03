@@ -103,6 +103,7 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   services: '',
   gstin: '',
   hsn_code: '',
+  default_gst_pct: 18,
   accent_color: DEFAULT_ACCENT,
   logo_data_url: null,
 };

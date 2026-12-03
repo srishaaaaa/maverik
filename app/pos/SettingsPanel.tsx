@@ -298,6 +298,7 @@ export default function SettingsPanel({
   onSaved,
 }: SettingsPanelProps) {
   const [form, setForm] = useState<ShopSettings>(shop);
+  const [gstDraft, setGstDraft] = useState(String(shop.default_gst_pct));
   const [status, setStatus] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const logoInputRef = React.useRef<HTMLInputElement | null>(null);
@@ -353,11 +354,17 @@ export default function SettingsPanel({
       setStatus({ tone: "err", text: "Shop name is required." });
       return;
     }
+    const gstPct = Number(gstDraft);
+    if (!gstDraft.trim() || !(gstPct > 0 && gstPct <= 100)) {
+      setStatus({ tone: "err", text: "Default GST % must be between 0 and 100." });
+      return;
+    }
     setIsSaving(true);
     setStatus(null);
     try {
-      const saved = await updateShopSettings(form);
+      const saved = await updateShopSettings({ ...form, default_gst_pct: gstPct });
       setForm(saved);
+      setGstDraft(String(saved.default_gst_pct));
       onSaved(saved);
       setStatus({ tone: "ok", text: "Shop details saved." });
     } catch (err) {
@@ -515,6 +522,19 @@ export default function SettingsPanel({
               placeholder="Optional — leave blank to hide"
               mono
               onChange={(v) => setField("hsn_code", v)}
+            />
+            <TextField
+              id="set-default-gst"
+              label="Default GST % (new GST invoices)"
+              icon={<Hash className="w-3.5 h-3.5" />}
+              value={gstDraft}
+              placeholder="18"
+              mono
+              inputMode="numeric"
+              onChange={(v) => {
+                setGstDraft(v.replace(/[^0-9.]/g, ""));
+                setStatus(null);
+              }}
             />
           </div>
 

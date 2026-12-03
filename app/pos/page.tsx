@@ -260,7 +260,7 @@ export default function POSBilling() {
   // The login screen needs the shop name and logo before the POS data loads.
   useEffect(() => {
     fetchShopSettings()
-      .then(setShopSettings)
+      .then((s) => applyShopSettings(s))
       .catch((err) => console.error("Could not load shop profile:", err))
       .finally(() => setShopSettingsLoaded(true));
   }, []);
@@ -311,6 +311,19 @@ export default function POSBilling() {
   const [splitMethods, setSplitMethods] = useState<SplitMethod[]>(["CASH", "GPAY"]);
   const [applyGST, setApplyGST] = useState<boolean>(false);
   const [gstPercentage, setGstPercentage] = useState<number>(18);
+  // Default GST % from Settings; bills start with it and can still change it.
+  const defaultGstPct = shopSettings.default_gst_pct || 18;
+  // Background refreshes re-send the settings; only touch the bill's rate when
+  // the default itself changes, so a rate typed on the current bill survives.
+  const appliedGstPctRef = useRef<number | null>(null);
+  const applyShopSettings = (s: ShopSettings) => {
+    setShopSettings(s);
+    const pct = s.default_gst_pct || 18;
+    if (appliedGstPctRef.current === pct) return;
+    appliedGstPctRef.current = pct;
+    setGstPercentage(pct);
+    setReceiveGstPct(pct);
+  };
   const [activeInvoiceId, setActiveInvoiceId] = useState<string | null>(null);
   // Advance-order bill shown in the same preview modal as invoices.
   const [activeAdvanceBillId, setActiveAdvanceBillId] = useState<string | null>(null);
@@ -525,7 +538,7 @@ export default function POSBilling() {
         expenseCategories: expenseCategoryData,
       } = await fetchPosData();
       setExpenseCategories(expenseCategoryData);
-      setShopSettings(shopData);
+      applyShopSettings(shopData);
       setShopSettingsLoaded(true);
       setAdvanceOrders(
         advanceData.map((a) => ({
@@ -834,7 +847,7 @@ export default function POSBilling() {
   const grandTotal = taxableValue + gstAmount + deliveryFee;
 
   // GST % to pre-fill when a GST invoice is switched on (still editable).
-  const suggestGstRate = (): number => gstPercentage || 18;
+  const suggestGstRate = (): number => gstPercentage || defaultGstPct;
 
   // Toggle between a GST invoice and a non-GST bill.
   const setGstBill = (on: boolean) => {
@@ -929,7 +942,7 @@ export default function POSBilling() {
       setDiscountValue(0);
       setDeliveryFee(0);
       setApplyGST(false);
-      setGstPercentage(18);
+      setGstPercentage(defaultGstPct);
       setCashReceived(0);
       setSplitCash(0);
       setSplitGpay(0);
@@ -962,7 +975,7 @@ export default function POSBilling() {
     setReceiveDiscountValue("");
     setReceivePaymentMode("CASH");
     setReceiveIsGst(false);
-    setReceiveGstPct(18);
+    setReceiveGstPct(defaultGstPct);
   };
 
   const openAdvanceView = (adv: AdvanceOrderWithRelations) => {
@@ -1291,7 +1304,7 @@ export default function POSBilling() {
       setSplitMethods(["CASH", "GPAY"]);
       setPaymentMode("CASH");
       setApplyGST(false);
-      setGstPercentage(18);
+      setGstPercentage(defaultGstPct);
 
       return mappedOrder;
     } catch (err: any) {
@@ -6896,7 +6909,7 @@ export default function POSBilling() {
         {role === "admin" && activeTab === "settings" && (
           <SettingsPanel
             shop={shopSettings}
-            onSaved={setShopSettings}
+            onSaved={applyShopSettings}
           />
         )}
 

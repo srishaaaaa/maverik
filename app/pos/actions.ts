@@ -367,6 +367,11 @@ export async function updateShopSettings(data: ShopSettings): Promise<ShopSettin
     services: data.services.trim(),
     gstin: data.gstin.trim(),
     hsn_code: (data.hsn_code || "").trim().slice(0, 20),
+    // 0 < rate <= 100, two decimals; anything else falls back to 18.
+    default_gst_pct:
+      Number(data.default_gst_pct) > 0 && Number(data.default_gst_pct) <= 100
+        ? Math.round(Number(data.default_gst_pct) * 100) / 100
+        : 18,
     accent_color: normalizeHex(data.accent_color) || DEFAULT_ACCENT,
     logo_data_url: data.logo_data_url || null,
   };

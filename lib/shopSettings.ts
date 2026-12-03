@@ -24,6 +24,7 @@ const toSettings = (row: Record<string, unknown>): ShopSettings => ({
   services: (row.services as string) || DEFAULT_SHOP_SETTINGS.services,
   gstin: (row.gstin as string) || DEFAULT_SHOP_SETTINGS.gstin,
   hsn_code: (row.hsn_code as string) || DEFAULT_SHOP_SETTINGS.hsn_code,
+  default_gst_pct: Number(row.default_gst_pct) > 0 ? Number(row.default_gst_pct) : DEFAULT_SHOP_SETTINGS.default_gst_pct,
   accent_color: normalizeHex((row.accent_color as string) || '') || DEFAULT_SHOP_SETTINGS.accent_color,
   logo_data_url: (row.logo_data_url as string) || null,
   updated_at: row.updated_at ? String(row.updated_at) : undefined,
@@ -70,13 +71,13 @@ export async function saveShopSettings(input: ShopSettings): Promise<ShopSetting
   const rows = (await sql`
     INSERT INTO shop_settings (
       id, owner_name, shop_name, tagline, phone, email, address, location,
-      instagram_url, business_hours, services, gstin, hsn_code, logo_data_url, updated_at, accent_color
+      instagram_url, business_hours, services, gstin, hsn_code, default_gst_pct, logo_data_url, updated_at, accent_color
     )
     VALUES (
       ${SETTINGS_ID}, ${input.owner_name}, ${input.shop_name}, ${input.tagline},
       ${input.phone}, ${input.email}, ${input.address}, ${input.location},
       ${input.instagram_url}, ${input.business_hours}, ${input.services}, ${input.gstin},
-      ${input.hsn_code}, ${input.logo_data_url}, now(), ${input.accent_color}
+      ${input.hsn_code}, ${input.default_gst_pct}, ${input.logo_data_url}, now(), ${input.accent_color}
     )
     ON CONFLICT (id) DO UPDATE SET
       owner_name = EXCLUDED.owner_name,
@@ -91,6 +92,7 @@ export async function saveShopSettings(input: ShopSettings): Promise<ShopSetting
       services = EXCLUDED.services,
       gstin = EXCLUDED.gstin,
       hsn_code = EXCLUDED.hsn_code,
+      default_gst_pct = EXCLUDED.default_gst_pct,
       logo_data_url = EXCLUDED.logo_data_url,
       accent_color = EXCLUDED.accent_color,
       updated_at = now()

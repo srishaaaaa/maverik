@@ -147,6 +147,7 @@ export type ShopSettings = {
   business_hours: string;
   services: string;
   gstin: string;
+  default_gst_pct: number; // GST % new GST invoices start with
   hsn_code: string; // HSN/SAC on GST invoices; blank hides the column
   accent_color: string; // hex e.g. '#EC1F24' — drives the theme app-wide
   logo_data_url: string | null; // data:image/...; null = use bundled /logo.png

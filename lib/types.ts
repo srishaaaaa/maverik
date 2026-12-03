@@ -1,96 +1,9 @@
-export type Category = {
-  id: string;
-  name: string;
-  created_at: string;
-};
-
-/** Every catalogue item is a stocked product (services were removed). */
-export type ItemType = 'PRODUCT';
-
+/** A saved catalogue item: picked in the billing panel to fill a bill line. */
 export type Product = {
   id: string;
   name: string;
   description: string | null;
-  category: string;
-  gst_rate: number; // Default GST % for this product (editable at billing)
-  hsn_code: string | null; // HSN/SAC code shown on GST invoices
-  selling_price: number; // GST-exclusive catalog price (GST added at billing)
-  item_type: ItemType;
-  cost_price: number; // Records only — never used in billing maths
-  current_stock: number | null;
-  low_stock_alert: number | null; // null when low-stock alerts don't apply
-  offer_discount_pct: number; // 0 = no automatic offer
-  offer_price: number | null; // Price billed when an offer is active
-  is_active: boolean; // Visible in the Billing Panel picker
-  created_at: string;
-  tamil_name?: string | null; // shown under the name in pickers and search
-  barcode?: string | null; // scannable code; variants carry their own
-  has_variants?: boolean; // stock then lives on the variants; current_stock is their total
-  variants?: ProductVariant[];
-};
-
-/**
- * A size / colour / SKU of a product. Blank price or cost falls back to the
- * product's.
- */
-export type ProductVariant = {
-  id: string;
-  product_id: string;
-  name: string;
-  price: number | null;
-  cost_price: number | null;
-  stock: number | null;
-  barcode: string | null;
-  sort_order: number;
-};
-
-/** A variant as sent from the product form; no id means a new row. */
-export type ProductVariantInput = {
-  id?: string;
-  name: string;
-  price: number | null;
-  cost_price: number | null;
-  stock: number | null;
-  barcode: string | null;
-};
-
-/** The price a catalogue row should bill at, honouring an automatic offer. */
-export const effectivePrice = (p: {
-  selling_price: number;
-  offer_discount_pct: number;
-  offer_price: number | null;
-}): number => {
-  if (p.offer_discount_pct > 0 && p.offer_price !== null && p.offer_price > 0) {
-    return p.offer_price;
-  }
-  return p.selling_price;
-};
-
-/**
- * Why a product's stock changed. OPENING is the count entered when the product
- * was created; EDIT is a stock change made from the product form; SALE is
- * written automatically by a completed POS bill.
- */
-export type StockMovementType =
-  | 'OPENING'
-  | 'RESTOCK'
-  | 'RETURN'
-  | 'SALE'
-  | 'LOSS'
-  | 'RECONCILE'
-  | 'EDIT';
-
-/** One row in the stock movement ledger. `quantity` is signed (+in / −out). */
-export type StockMovement = {
-  id: string;
-  product_id: string | null; // movements are deleted with their product
-  product_name: string; // "Name (Variant)" at the time of the movement
-  movement_type: StockMovementType;
-  quantity: number;
-  stock_before: number;
-  stock_after: number;
-  reference: string | null; // invoice number for SALE rows
-  note: string | null;
+  selling_price: number; // default price (0 = none)
   created_at: string;
 };
 
@@ -131,8 +44,6 @@ export type OrderRow = {
 export type OrderItemRow = {
   id: string;
   order_id: string;
-  product_id: string | null;
-  variant_id?: string | null;
   snapshot_name: string;
   snapshot_price: number;
   quantity: number;
@@ -196,8 +107,6 @@ export type AdvanceOrderRow = {
 export type AdvanceOrderItemRow = {
   id: string;
   advance_order_id: string;
-  product_id: string | null;
-  variant_id?: string | null;
   snapshot_name: string;
   snapshot_desc: string | null;
   snapshot_price: number;
@@ -213,8 +122,6 @@ export type AdvanceOrderWithRelations = AdvanceOrderRow & {
 
 export type CartItem = {
   id: string;
-  product_id: string | null;
-  variant_id?: string | null;
   name: string;
   desc: string;
   price: number;

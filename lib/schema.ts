@@ -11,7 +11,7 @@ import { sql } from './db';
  * Adding a migration: append statements to `migrations()` and bump
  * SCHEMA_VERSION. Statements must stay idempotent (IF NOT EXISTS etc.).
  */
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 const migrations = () => [
   sql`
@@ -42,37 +42,29 @@ const migrations = () => [
   `,
   sql`ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS accent_color TEXT NOT NULL DEFAULT '#EC1F24'`,
 
-  // Products / services, offers, Tamil name, barcode, variants.
-  sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS item_type TEXT NOT NULL DEFAULT 'PRODUCT'`,
-  sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS cost_price NUMERIC NOT NULL DEFAULT 0`,
-  sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS current_stock NUMERIC`,
-  sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS low_stock_alert NUMERIC`,
-  sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS offer_discount_pct NUMERIC NOT NULL DEFAULT 0`,
-  sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS offer_price NUMERIC`,
-  sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT true`,
-  sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS tamil_name TEXT`,
-  sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS barcode TEXT`,
-  sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS has_variants BOOLEAN NOT NULL DEFAULT false`,
+  // Catalogue items: name, description and default price only.
+  sql`DROP TABLE IF EXISTS stock_movements`,
+  sql`DROP TABLE IF EXISTS product_variants`,
+  sql`DROP TABLE IF EXISTS categories`,
+  sql`ALTER TABLE order_items DROP COLUMN IF EXISTS product_id`,
+  sql`ALTER TABLE order_items DROP COLUMN IF EXISTS variant_id`,
+  sql`ALTER TABLE advance_order_items DROP COLUMN IF EXISTS product_id`,
+  sql`ALTER TABLE advance_order_items DROP COLUMN IF EXISTS variant_id`,
+  sql`DROP INDEX IF EXISTS idx_products_category`,
+  sql`DROP INDEX IF EXISTS idx_products_active`,
+  sql`DROP INDEX IF EXISTS idx_products_type`,
   sql`
-    CREATE TABLE IF NOT EXISTS product_variants (
-      id          TEXT PRIMARY KEY,
-      product_id  TEXT NOT NULL REFERENCES products (id) ON DELETE CASCADE,
-      name        TEXT NOT NULL,
-      price       NUMERIC,
-      cost_price  NUMERIC,
-      stock       NUMERIC,
-      barcode     TEXT,
-      sort_order  INTEGER NOT NULL DEFAULT 0,
-      created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-    )
+    ALTER TABLE products
+      DROP COLUMN IF EXISTS category, DROP COLUMN IF EXISTS gst_rate, DROP COLUMN IF EXISTS hsn_code,
+      DROP COLUMN IF EXISTS item_type, DROP COLUMN IF EXISTS cost_price, DROP COLUMN IF EXISTS current_stock,
+      DROP COLUMN IF EXISTS low_stock_alert, DROP COLUMN IF EXISTS offer_discount_pct,
+      DROP COLUMN IF EXISTS offer_price, DROP COLUMN IF EXISTS is_active, DROP COLUMN IF EXISTS tamil_name,
+      DROP COLUMN IF EXISTS barcode, DROP COLUMN IF EXISTS has_variants
   `,
-  sql`CREATE INDEX IF NOT EXISTS idx_product_variants_product ON product_variants (product_id)`,
 
-  // Invoice lines: offer snapshot and variant link (no FK, history survives deletes).
+  // Invoice lines: offer snapshot (older bills).
   sql`ALTER TABLE order_items ADD COLUMN IF NOT EXISTS offer_pct NUMERIC NOT NULL DEFAULT 0`,
   sql`ALTER TABLE order_items ADD COLUMN IF NOT EXISTS original_price NUMERIC`,
-  sql`ALTER TABLE order_items ADD COLUMN IF NOT EXISTS variant_id TEXT`,
-  sql`ALTER TABLE advance_order_items ADD COLUMN IF NOT EXISTS variant_id TEXT`,
 
   // Customers: upsertCustomer needs phone to be UNIQUE. Collapse historical
   // duplicates onto the oldest row first, then promote the index.
@@ -124,31 +116,6 @@ const migrations = () => [
   sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS pos_panels TEXT[]`,
   // Admin switch: a staff member can sign in only while POS access is on.
   sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS pos_enabled BOOLEAN NOT NULL DEFAULT false`,
-
-  // Stock movement ledger.
-  sql`
-    CREATE TABLE IF NOT EXISTS stock_movements (
-      id            TEXT PRIMARY KEY,
-      product_id    TEXT REFERENCES products (id) ON DELETE CASCADE,
-      product_name  TEXT NOT NULL,
-      movement_type TEXT NOT NULL,
-      quantity      NUMERIC NOT NULL,
-      stock_before  NUMERIC NOT NULL,
-      stock_after   NUMERIC NOT NULL,
-      reference     TEXT,
-      note          TEXT,
-      created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-    )
-  `,
-  sql`CREATE INDEX IF NOT EXISTS idx_stock_movements_created ON stock_movements (created_at DESC)`,
-  // v3: deleting a product deletes its movement history too. Clear the rows
-  // left behind by products deleted before this (product_id set to NULL).
-  sql`ALTER TABLE stock_movements DROP CONSTRAINT IF EXISTS stock_movements_product_id_fkey`,
-  sql`
-    ALTER TABLE stock_movements ADD CONSTRAINT stock_movements_product_id_fkey
-    FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE
-  `,
-  sql`DELETE FROM stock_movements WHERE product_id IS NULL`,
 
   // v4: expense categories managed in the Expense Tracker (were a fixed list).
   sql`

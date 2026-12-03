@@ -25,14 +25,7 @@ import {
   Eye,
   EyeOff,
   Users,
-  Bell,
 } from "lucide-react";
-import {
-  readLowStockPrefs,
-  writeLowStockPrefs,
-  playBeep,
-  type LowStockAlertPrefs,
-} from "@/lib/alertPrefs";
 import type { ShopSettings } from "@/lib/types";
 import {
   updateShopSettings,
@@ -388,8 +381,8 @@ export default function SettingsPanel({
             Shop Settings
           </h2>
           <p className="text-[10px] text-[#000000]/50 font-semibold">
-            Update the shop profile, logo, login passcodes and staff access. Products are
-            managed in Inventory.
+            Update the shop profile, logo, login passcodes and staff access. Catalogue items are
+            added from the Billing Panel (Add To Catalog).
           </p>
         </div>
       </div>
@@ -411,8 +404,6 @@ export default function SettingsPanel({
             onChange={(v) => setField("accent_color", v)}
           />
         </div>
-
-        <LowStockAlertSettings />
 
         <PasscodeSettings />
         </div>
@@ -598,91 +589,6 @@ export default function SettingsPanel({
         </div>
 
         <StaffAccessSettings />
-      </div>
-    </div>
-  );
-}
-
-/* ── Low-stock alerts (per device) ───────────────────────────────── */
-
-function Toggle({
-  label,
-  hint,
-  checked,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  hint: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <label
-      className={`flex items-center justify-between gap-4 py-2.5 ${disabled ? "opacity-40" : "cursor-pointer"}`}
-    >
-      <span className="min-w-0">
-        <span className="block text-xs font-bold text-[#000000]">{label}</span>
-        <span className="block text-[10px] font-semibold text-[#000000]/50">{hint}</span>
-      </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={`relative w-10 h-6 rounded-full shrink-0 transition-colors ${
-          checked ? "bg-[var(--accent)]" : "bg-[#000000]/15"
-        } ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
-            checked ? "translate-x-4" : ""
-          }`}
-        />
-      </button>
-    </label>
-  );
-}
-
-function LowStockAlertSettings() {
-  // Settings only renders client-side after login, so localStorage is available.
-  const [prefs, setPrefs] = useState<LowStockAlertPrefs>(() =>
-    typeof window === "undefined" ? { popup: true, sound: true } : readLowStockPrefs(),
-  );
-
-  const update = (patch: Partial<LowStockAlertPrefs>) => {
-    const next = { ...prefs, ...patch };
-    setPrefs(next);
-    writeLowStockPrefs(next);
-  };
-
-  return (
-    <div className="bg-[#FFFFFF] border border-[#000000]/10 rounded-2xl p-5 sm:p-6 shadow-sm">
-      <h3 className="text-xs font-black uppercase tracking-widest text-[var(--accent)] flex items-center gap-2 mb-1">
-        <Bell className="w-4 h-4" /> Low Stock Alerts
-      </h3>
-      <p className="text-[10px] text-[#000000]/50 font-semibold mb-2">
-        Saved on this device only.
-      </p>
-      <div className="divide-y divide-[#000000]/5">
-        <Toggle
-          label="Popup on opening Inventory"
-          hint="Lists items at or below their low-stock limit."
-          checked={prefs.popup}
-          onChange={(v) => update({ popup: v })}
-        />
-        <Toggle
-          label="Beep sound"
-          hint="Beeps every few seconds while the popup is open."
-          checked={prefs.popup && prefs.sound}
-          disabled={!prefs.popup}
-          onChange={(v) => {
-            update({ sound: v });
-            if (v) playBeep();
-          }}
-        />
       </div>
     </div>
   );

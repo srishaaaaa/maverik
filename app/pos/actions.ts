@@ -1,7 +1,7 @@
 "use server";
 
 import { dbStore } from "@/lib/dbStore";
-import { Product, OrderWithRelations, CartItem, Expense, PaymentMode, Category, AdvanceOrderWithRelations, AdvanceOrderStatus, ShopSettings, ItemType, StockMovement, StockMovementType, ProductVariantInput, ExpenseCategory } from "@/lib/types";
+import { Product, OrderWithRelations, CartItem, Expense, PaymentMode, AdvanceOrderWithRelations, AdvanceOrderStatus, ShopSettings, ExpenseCategory } from "@/lib/types";
 import { getShopSettings, saveShopSettings, normalizeHex, DEFAULT_ACCENT, instagramUrl } from "@/lib/shopSettings";
 import {
   currentStaffAccess,
@@ -118,17 +118,15 @@ export async function fetchPosData(): Promise<{
   products: Product[];
   orders: OrderWithRelations[];
   expenses: Expense[];
-  categories: Category[];
   advanceOrders: AdvanceOrderWithRelations[];
   shopSettings: ShopSettings;
   expenseCategories: ExpenseCategory[];
 }> {
-  const [products, orders, expenses, categories, advanceOrders, shopSettings, expenseCategories] =
+  const [products, orders, expenses, advanceOrders, shopSettings, expenseCategories] =
     await Promise.all([
       dbStore.listProducts(),
       dbStore.listOrdersWithRelations(),
       dbStore.listExpenses(),
-      dbStore.listCategories(),
       dbStore.listAdvanceOrders(),
       getShopSettings(),
       dbStore.listExpenseCategories(),
@@ -137,7 +135,6 @@ export async function fetchPosData(): Promise<{
     products,
     orders,
     expenses,
-    categories,
     advanceOrders,
     shopSettings,
     expenseCategories,
@@ -168,24 +165,7 @@ export async function removeExpenseCategory(id: string): Promise<void> {
   return await dbStore.deleteExpenseCategory(id);
 }
 
-// Categories
-export async function fetchCategories(): Promise<Category[]> {
-  return serialize(await dbStore.listCategories());
-}
-
-export async function createCategory(name: string): Promise<Category> {
-  return serialize(await dbStore.addCategory(name.trim()));
-}
-
-export async function renameCategory(id: string, name: string): Promise<Category | null> {
-  return serialize(await dbStore.updateCategory(id, name.trim()));
-}
-
-export async function removeCategory(id: string): Promise<void> {
-  return await dbStore.deleteCategory(id);
-}
-
-// Products
+// Catalogue (Billing panel → Add to Catalog)
 export async function fetchProducts(): Promise<Product[]> {
   return serialize(await dbStore.listProducts());
 }
@@ -195,103 +175,34 @@ const num = (v: unknown, fallback = 0): number => {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 };
-const numOrNull = (v: unknown): number | null =>
-  v === null || v === undefined || v === "" ? null : num(v);
 
-/** Trim names, drop blank rows and coerce numbers; blank price / cost stay null (= parent's). */
-function cleanVariants(variants: ProductVariantInput[] | null | undefined): ProductVariantInput[] {
-  return (variants ?? [])
-    .map((v) => ({
-      id: v.id || undefined,
-      name: (v.name || "").trim(),
-      price: v.price === null || (v.price as unknown) === "" ? null : Math.max(0, num(v.price)),
-      cost_price:
-        v.cost_price === null || (v.cost_price as unknown) === "" ? null : Math.max(0, num(v.cost_price)),
-      stock: v.stock === null ? null : Math.max(0, num(v.stock)),
-      barcode: (v.barcode || "").trim() || null,
-    }))
-    .filter((v) => v.name);
+function cleanCatalogItem(data: { name: string; description: string | null; selling_price: number }) {
+  const name = (data.name || "").trim();
+  if (!name) throw new Error("Item name is required");
+  return {
+    name,
+    description: (data.description || "").trim() || null,
+    selling_price: Math.min(99999999.99, Math.max(0, num(data.selling_price))),
+  };
 }
 
-export async function createProduct(data: { name: string; description: string | null; category: string; gst_rate: number; hsn_code: string | null; selling_price: number; item_type?: ItemType; cost_price?: number; current_stock?: number | null; low_stock_alert?: number | null; offer_discount_pct?: number; offer_price?: number | null; is_active?: boolean; tamil_name?: string | null; barcode?: string | null; variants?: ProductVariantInput[] | null }): Promise<Product> {
-  const name = data.name.trim();
-  if (!name) throw new Error("Product name is required");
-  return serialize(
-    await dbStore.addProduct({
-      ...data,
-      name,
-      tamil_name: data.tamil_name?.trim() || null,
-      barcode: data.barcode?.trim() || null,
-      variants: cleanVariants(data.variants),
-      category: data.category.trim() || "General",
-      gst_rate: Math.max(0, num(data.gst_rate)),
-      selling_price: Math.max(0, num(data.selling_price)),
-      cost_price: Math.max(0, num(data.cost_price)),
-      current_stock: numOrNull(data.current_stock),
-      low_stock_alert: numOrNull(data.low_stock_alert),
-      offer_discount_pct: Math.min(100, Math.max(0, num(data.offer_discount_pct))),
-      offer_price: numOrNull(data.offer_price),
-    }),
-  );
+export async function createProduct(data: {
+  name: string;
+  description: string | null;
+  selling_price: number;
+}): Promise<Product> {
+  return serialize(await dbStore.addProduct(cleanCatalogItem(data)));
 }
 
-/** `variants` (from the product form) replaces the variant list; omit it to leave variants alone. */
 export async function editProduct(
   id: string,
-  data: Partial<Product>,
-  variants?: ProductVariantInput[],
+  data: { name: string; description: string | null; selling_price: number },
 ): Promise<Product | null> {
-  const patch: Partial<Product> = { ...data };
-  delete patch.variants;
-  if (patch.tamil_name !== undefined) patch.tamil_name = patch.tamil_name?.trim() || null;
-  if (patch.barcode !== undefined) patch.barcode = patch.barcode?.trim() || null;
-  return serialize(
-    await dbStore.updateProduct(
-      id,
-      patch,
-      undefined,
-      variants === undefined ? undefined : cleanVariants(variants),
-    ),
-  );
+  return serialize(await dbStore.updateProduct(id, cleanCatalogItem(data)));
 }
 
 export async function removeProduct(id: string): Promise<void> {
   return await dbStore.deleteProduct(id);
-}
-
-// Stock movements
-const ADJUST_TYPES: StockMovementType[] = ["RESTOCK", "RETURN", "LOSS", "RECONCILE"];
-
-export async function fetchStockMovements(): Promise<StockMovement[]> {
-  return serialize(await dbStore.listStockMovements());
-}
-
-/** Stock-adjust dialog: set the new count and log why it changed. */
-export async function adjustProductStock(
-  id: string,
-  data: {
-    type: StockMovementType;
-    newStock: number;
-    lowStockAlert?: number | null;
-    note?: string | null;
-    /** Adjust one variant of a variant product instead of the product itself. */
-    variantId?: string | null;
-  },
-): Promise<Product | null> {
-  if (!ADJUST_TYPES.includes(data.type)) throw new Error(`Invalid adjustment type: ${data.type}`);
-  if (data.variantId) {
-    return serialize(
-      await dbStore.setVariantStock(data.variantId, data.newStock, {
-        type: data.type,
-        note: data.note ?? null,
-      }),
-    );
-  }
-  const patch: Partial<Product> = { current_stock: Math.max(0, num(data.newStock)) };
-  if (data.lowStockAlert !== undefined) patch.low_stock_alert = numOrNull(data.lowStockAlert);
-  return serialize(
-    await dbStore.updateProduct(id, patch, { type: data.type, note: data.note ?? null }),
-  );
 }
 
 // Orders
@@ -392,8 +303,6 @@ export async function createAdvanceOrder(payload: {
   gstPercentage: number;
   gstAmount: number;
   items: {
-    product_id: string | null;
-    variant_id?: string | null;
     snapshot_name: string;
     snapshot_desc: string | null;
     snapshot_price: number;

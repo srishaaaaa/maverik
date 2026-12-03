@@ -8,7 +8,6 @@ export const POS_PANELS = [
   { key: 'billing', label: 'Billing Panel' },
   { key: 'advance', label: 'Advance Orders' },
   { key: 'orders', label: 'Order History' },
-  { key: 'inventory', label: 'Inventory' },
   { key: 'analytics', label: 'Analytics Dashboard' },
   { key: 'expenses', label: 'Expense Tracker' },
 ] as const;

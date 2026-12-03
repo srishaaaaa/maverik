@@ -29,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     title: `${shop.shop_name} - POS`,
-    description: `${shop.shop_name} Billing, Inventory & Digital Invoices`,
+    description: `${shop.shop_name} Billing & Digital Invoices`,
     manifest: "/manifest.json",
     appleWebApp: {
       capable: true,

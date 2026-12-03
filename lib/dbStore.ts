@@ -1,7 +1,6 @@
 import { sql } from './db';
 import {
   Product,
-  Category,
   Customer,
   OrderRow,
   OrderItemRow,
@@ -13,12 +12,7 @@ import {
   AdvanceOrderItemRow,
   AdvanceOrderStatus,
   AdvanceOrderWithRelations,
-  ItemType,
-  StockMovement,
-  StockMovementType,
   ExpenseCategory,
-  ProductVariant,
-  ProductVariantInput,
 } from './types';
 import { advanceCharges } from './advanceCharges';
 import { ensureSchema } from './schema';
@@ -41,24 +35,6 @@ const uid = () => {
  * with "there is no unique or exclusion constraint matching the ON CONFLICT
  * specification". This promotes the index to UNIQUE and is idempotent.
  */
-/**
- * Only keep product links that still exist in the catalogue. A stale id (a
- * product deleted in another tab, or removed by the demo-data rollback) would
- * violate the *_product_id foreign key and abort the entire save. The line still
- * bills correctly from its snapshot name/price — it simply loses the catalogue
- * link, which is exactly what ON DELETE SET NULL does anyway.
- */
-async function filterLiveProductIds(ids: (string | null | undefined)[]): Promise<Set<string>> {
-  const wanted = ids.filter((id): id is string => Boolean(id));
-  const live = new Set<string>();
-  if (wanted.length === 0) return live;
-  const existing = await sql`SELECT id FROM products WHERE id = ANY(${wanted})`;
-  for (const row of existing as unknown as { id: string }[]) {
-    live.add(row.id);
-  }
-  return live;
-}
-
 async function ensureCustomerSchema(): Promise<void> {
   return ensureSchema();
 }
@@ -68,455 +44,41 @@ async function ensurePaymentSchema(): Promise<void> {
   return ensureSchema();
 }
 
-async function ensureMovementSchema(): Promise<void> {
-  return ensureSchema();
-}
-
-/**
- * Append one row to the movement ledger. Logging must never block the stock
- * change itself (especially a sale), so failures are reported and swallowed.
- * No-op when the count did not actually change.
- */
-async function recordMovement(input: {
-  productId: string;
-  productName: string;
-  type: StockMovementType;
-  before: number;
-  after: number;
-  reference?: string | null;
-  note?: string | null;
-}): Promise<void> {
-  const before = Number(input.before) || 0;
-  const after = Number(input.after) || 0;
-  if (before === after) return;
-  try {
-    await ensureMovementSchema();
-    await sql`
-      INSERT INTO stock_movements (
-        id, product_id, product_name, movement_type, quantity,
-        stock_before, stock_after, reference, note
-      ) VALUES (
-        ${uid()}, ${input.productId}, ${input.productName}, ${input.type}, ${after - before},
-        ${before}, ${after}, ${input.reference ?? null}, ${input.note?.trim() || null}
-      )
-    `;
-  } catch (err) {
-    console.error(`Failed to record stock movement for ${input.productId}:`, err);
-  }
-}
-
-const numOrNull = (v: unknown): number | null =>
-  v === null || v === undefined || v === '' ? null : Number(v);
-
-const toVariant = (r: Record<string, unknown>): ProductVariant => ({
-  id: r.id as string,
-  product_id: r.product_id as string,
-  name: r.name as string,
-  price: numOrNull(r.price),
-  cost_price: numOrNull(r.cost_price),
-  stock: numOrNull(r.stock),
-  barcode: (r.barcode as string) || null,
-  sort_order: Number(r.sort_order) || 0,
-});
-
-/** Same stale-id guard as filterLiveProductIds, for variant links. */
-async function filterLiveVariantIds(ids: (string | null | undefined)[]): Promise<Set<string>> {
-  const wanted = ids.filter((id): id is string => Boolean(id));
-  const live = new Set<string>();
-  if (wanted.length === 0) return live;
-  const existing = await sql`SELECT id FROM product_variants WHERE id = ANY(${wanted})`;
-  for (const row of existing as unknown as { id: string }[]) live.add(row.id);
-  return live;
-}
-
-/** Products carry their variants (empty for single-SKU items). */
-async function attachVariants(products: Product[]): Promise<Product[]> {
-  const ids = products.filter((p) => p.has_variants).map((p) => p.id);
-  const byProduct = new Map<string, ProductVariant[]>();
-  if (ids.length > 0) {
-    const rows = await sql`
-      SELECT * FROM product_variants WHERE product_id = ANY(${ids})
-      ORDER BY sort_order ASC, created_at ASC
-    `;
-    for (const r of rows as Record<string, unknown>[]) {
-      const v = toVariant(r);
-      byProduct.set(v.product_id, [...(byProduct.get(v.product_id) ?? []), v]);
-    }
-  }
-  return products.map((p) => ({ ...p, variants: byProduct.get(p.id) ?? [] }));
-}
-
-/** Stock of a variant product is always the total of its variants. */
-async function syncVariantTotal(productId: string): Promise<void> {
-  await sql`
-    UPDATE products
-    SET current_stock = (SELECT COALESCE(SUM(stock), 0) FROM product_variants WHERE product_id = ${productId})
-    WHERE id = ${productId} AND item_type = 'PRODUCT'
-  `;
-}
-
-/**
- * Replace a product's variant list with the form's list: update rows that kept
- * their id, insert new ones, delete the rest. Every stock change is logged per
- * variant.
- */
-async function saveVariants(
-  product: { id: string; name: string },
-  variants: ProductVariantInput[],
-): Promise<void> {
-  const existing = (
-    (await sql`SELECT * FROM product_variants WHERE product_id = ${product.id}`) as Record<string, unknown>[]
-  ).map(toVariant);
-  const keep = new Set(variants.map((v) => v.id).filter(Boolean));
-  const label = (name: string) => `${product.name} (${name})`;
-
-  for (const old of existing) {
-    if (keep.has(old.id)) continue;
-    await sql`DELETE FROM product_variants WHERE id = ${old.id}`;
-    await recordMovement({
-      productId: product.id,
-      productName: label(old.name),
-      type: 'EDIT',
-      before: old.stock ?? 0,
-      after: 0,
-      note: 'Variant removed',
-    });
-  }
-
-  for (const [index, v] of variants.entries()) {
-    const stock = Math.max(0, Number(v.stock) || 0);
-    const old = v.id ? existing.find((e) => e.id === v.id) : undefined;
-    if (old) {
-      await sql`
-        UPDATE product_variants
-        SET name = ${v.name}, price = ${v.price}, cost_price = ${v.cost_price},
-            stock = ${stock}, barcode = ${v.barcode}, sort_order = ${index}
-        WHERE id = ${old.id}
-      `;
-      await recordMovement({
-        productId: product.id,
-        productName: label(v.name),
-        type: 'EDIT',
-        before: old.stock ?? 0,
-        after: stock,
-      });
-    } else {
-      await sql`
-        INSERT INTO product_variants (id, product_id, name, price, cost_price, stock, barcode, sort_order)
-        VALUES (${uid()}, ${product.id}, ${v.name}, ${v.price}, ${v.cost_price}, ${stock}, ${v.barcode}, ${index})
-      `;
-      await recordMovement({
-        productId: product.id,
-        productName: label(v.name),
-        type: 'OPENING',
-        before: 0,
-        after: stock,
-        note: 'Opening stock',
-      });
-    }
-  }
-
-  await sql`UPDATE products SET has_variants = ${variants.length > 0} WHERE id = ${product.id}`;
-  if (variants.length > 0) await syncVariantTotal(product.id);
-}
-
 export const dbStore = {
-  // CATEGORIES
-  async listCategories(): Promise<Category[]> {
-    const rows = await sql`SELECT * FROM categories ORDER BY name ASC`;
-    return rows as Category[];
-  },
-
-  async addCategory(name: string): Promise<Category> {
-    const id = uid();
-    const rows = await sql`
-      INSERT INTO categories (id, name)
-      VALUES (${id}, ${name})
-      ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
-      RETURNING *
-    `;
-    return rows[0] as Category;
-  },
-
-  async updateCategory(id: string, name: string): Promise<Category | null> {
-    const existing = await sql`SELECT * FROM categories WHERE id = ${id}`;
-    if (existing.length === 0) return null;
-    const oldName = (existing[0] as Category).name;
-    const newName = name.trim();
-    if (!newName || newName === oldName) return existing[0] as Category;
-
-    const rows = await sql`
-      UPDATE categories SET name = ${newName} WHERE id = ${id} RETURNING *
-    `;
-    // Keep products in sync — their category is stored as the name string.
-    await sql`UPDATE products SET category = ${newName} WHERE category = ${oldName}`;
-    return rows[0] as Category;
-  },
-
-  async deleteCategory(id: string): Promise<void> {
-    await sql`DELETE FROM categories WHERE id = ${id}`;
-  },
-
-  // PRODUCTS
-
-  /**
-   * Bring an existing `products` table up to date with the product
-   * columns. Every statement is idempotent, so this is safe to run on every
-   * list/add/update.
-   */
-  async ensureProductSchema(): Promise<void> {
-    return ensureSchema();
-  },
-
+  // CATALOGUE
   async listProducts(): Promise<Product[]> {
-    await this.ensureProductSchema();
-    const rows = await sql`SELECT * FROM products ORDER BY name ASC`;
-    return attachVariants(rows as Product[]);
+    await ensureSchema();
+    const rows = await sql`SELECT id, name, description, selling_price, created_at FROM products ORDER BY lower(name) ASC`;
+    return rows as Product[];
   },
 
-  async getProduct(id: string): Promise<Product | null> {
-    await this.ensureProductSchema();
-    const rows = await sql`SELECT * FROM products WHERE id = ${id}`;
-    if (rows.length === 0) return null;
-    return (await attachVariants([rows[0] as Product]))[0];
-  },
-
-  async addProduct(input: {
-    name: string;
-    description: string | null;
-    category: string;
-    gst_rate: number;
-    hsn_code: string | null;
-    selling_price: number;
-    item_type?: ItemType;
-    cost_price?: number;
-    current_stock?: number | null;
-    low_stock_alert?: number | null;
-    offer_discount_pct?: number;
-    offer_price?: number | null;
-    is_active?: boolean;
-    tamil_name?: string | null;
-    barcode?: string | null;
-    variants?: ProductVariantInput[] | null;
-  }): Promise<Product> {
-    await this.ensureProductSchema();
-    const id = uid();
-    const variants = input.variants ?? [];
-    const hasVariants = variants.length > 0;
+  async addProduct(input: { name: string; description: string | null; selling_price: number }): Promise<Product> {
+    await ensureSchema();
     const rows = await sql`
-      INSERT INTO products (
-        id, name, description, category, gst_rate, hsn_code, selling_price,
-        item_type, cost_price, current_stock, low_stock_alert,
-        offer_discount_pct, offer_price, is_active, tamil_name, barcode, has_variants
-      )
-      VALUES (
-        ${id}, ${input.name}, ${input.description}, ${input.category},
-        ${input.gst_rate}, ${input.hsn_code}, ${input.selling_price},
-        'PRODUCT', ${input.cost_price ?? 0},
-        ${hasVariants ? 0 : input.current_stock ?? 0},
-        ${input.low_stock_alert ?? 0},
-        ${input.offer_discount_pct ?? 0}, ${input.offer_price ?? null},
-        ${input.is_active ?? true}, ${input.tamil_name ?? null}, ${input.barcode ?? null},
-        ${hasVariants}
-      )
-      RETURNING *
+      INSERT INTO products (id, name, description, selling_price)
+      VALUES (${uid()}, ${input.name}, ${input.description}, ${input.selling_price})
+      RETURNING id, name, description, selling_price, created_at
     `;
-    const product = rows[0] as Product;
-    if (hasVariants) {
-      // Opening stock is logged per variant.
-      await saveVariants(product, variants);
-      return (await this.getProduct(id)) as Product;
-    }
-    await recordMovement({
-      productId: product.id,
-      productName: product.name,
-      type: 'OPENING',
-      before: 0,
-      after: Number(product.current_stock) || 0,
-      note: 'Opening stock',
-    });
-    return { ...product, variants: [] };
+    return rows[0] as Product;
   },
 
-  /**
-   * `movement` labels the ledger row written when this patch changes the stock
-   * count; without it the change is logged as a product-form EDIT.
-   */
   async updateProduct(
     id: string,
-    patch: Partial<Product>,
-    movement?: { type: StockMovementType; note?: string | null },
-    /** The full variant list from the product form; undefined leaves variants as they are. */
-    variants?: ProductVariantInput[],
+    input: { name: string; description: string | null; selling_price: number },
   ): Promise<Product | null> {
-    await this.ensureProductSchema();
-    if (Object.keys(patch).length === 0 && variants === undefined) return this.getProduct(id);
-
-    const previous = await this.getProduct(id);
-    if (!previous) return null;
-    // A variant product's stock is the total of its variants, so a plain
-    // current_stock patch (e.g. from the Settings quick editor) is ignored.
-    const variantMode = variants !== undefined ? variants.length > 0 : Boolean(previous.has_variants);
-    if (variantMode) delete patch.current_stock;
-
-    // We update fields individually since dynamic SET with Neon SQL template tag is tricky
-    if (patch.name !== undefined) await sql`UPDATE products SET name = ${patch.name} WHERE id = ${id}`;
-    if (patch.description !== undefined) await sql`UPDATE products SET description = ${patch.description} WHERE id = ${id}`;
-    if (patch.category !== undefined) await sql`UPDATE products SET category = ${patch.category} WHERE id = ${id}`;
-    if (patch.gst_rate !== undefined) await sql`UPDATE products SET gst_rate = ${patch.gst_rate} WHERE id = ${id}`;
-    if (patch.hsn_code !== undefined) await sql`UPDATE products SET hsn_code = ${patch.hsn_code} WHERE id = ${id}`;
-    if (patch.selling_price !== undefined) await sql`UPDATE products SET selling_price = ${patch.selling_price} WHERE id = ${id}`;
-    if (patch.cost_price !== undefined) await sql`UPDATE products SET cost_price = ${patch.cost_price} WHERE id = ${id}`;
-    if (patch.offer_discount_pct !== undefined) await sql`UPDATE products SET offer_discount_pct = ${patch.offer_discount_pct} WHERE id = ${id}`;
-    if (patch.offer_price !== undefined) await sql`UPDATE products SET offer_price = ${patch.offer_price} WHERE id = ${id}`;
-    if (patch.is_active !== undefined) await sql`UPDATE products SET is_active = ${patch.is_active} WHERE id = ${id}`;
-    if (patch.tamil_name !== undefined) await sql`UPDATE products SET tamil_name = ${patch.tamil_name} WHERE id = ${id}`;
-    if (patch.barcode !== undefined) await sql`UPDATE products SET barcode = ${patch.barcode} WHERE id = ${id}`;
-
-    if (patch.current_stock !== undefined)
-      await sql`UPDATE products SET current_stock = ${patch.current_stock} WHERE id = ${id}`;
-    if (patch.low_stock_alert !== undefined)
-      await sql`UPDATE products SET low_stock_alert = ${patch.low_stock_alert} WHERE id = ${id}`;
-
-    if (variants !== undefined) {
-      const current = await sql`SELECT id, name FROM products WHERE id = ${id}`;
-      if (current.length > 0) {
-        await saveVariants(current[0] as { id: string; name: string }, variants);
-      }
-    }
-
-    const updated = await this.getProduct(id);
-    // Variant stock changes were logged per variant. When variants are dropped,
-    // their removal already took stock to 0, so the new count is logged from 0.
-    if (
-      patch.current_stock !== undefined &&
-      updated &&
-      updated.item_type === 'PRODUCT' &&
-      previous.item_type === 'PRODUCT'
-    ) {
-      await recordMovement({
-        productId: id,
-        productName: updated.name,
-        type: movement?.type ?? 'EDIT',
-        before: previous.has_variants ? 0 : Number(previous.current_stock) || 0,
-        after: Number(updated.current_stock) || 0,
-        note: movement?.note ?? null,
-      });
-    }
-    return updated;
+    await ensureSchema();
+    const rows = await sql`
+      UPDATE products
+      SET name = ${input.name}, description = ${input.description}, selling_price = ${input.selling_price}
+      WHERE id = ${id}
+      RETURNING id, name, description, selling_price, created_at
+    `;
+    return (rows[0] as Product) ?? null;
   },
 
-  /** Stock-adjust dialog for one variant: set its count and log why. */
-  async setVariantStock(
-    variantId: string,
-    newStock: number,
-    movement: { type: StockMovementType; note?: string | null },
-  ): Promise<Product | null> {
-    await this.ensureProductSchema();
-    const rows = (await sql`
-      SELECT v.*, p.name AS product_name FROM product_variants v
-      JOIN products p ON p.id = v.product_id
-      WHERE v.id = ${variantId} AND p.item_type = 'PRODUCT'
-    `) as Record<string, unknown>[];
-    if (rows.length === 0) return null;
-    const variant = toVariant(rows[0]);
-    const after = Math.max(0, Number(newStock) || 0);
-    await sql`UPDATE product_variants SET stock = ${after} WHERE id = ${variantId}`;
-    await syncVariantTotal(variant.product_id);
-    await recordMovement({
-      productId: variant.product_id,
-      productName: `${rows[0].product_name as string} (${variant.name})`,
-      type: movement.type,
-      before: variant.stock ?? 0,
-      after,
-      note: movement.note ?? null,
-    });
-    return this.getProduct(variant.product_id);
-  },
-
-  /** Adjust stock after a completed sale. */
-  async decrementStock(
-    productId: string,
-    qty: number,
-    orderId?: string,
-    variantId?: string | null,
-  ): Promise<void> {
-    try {
-      if (variantId) {
-        const sold = (await sql`
-          WITH prev AS (
-            SELECT v.id, v.stock FROM product_variants v
-            JOIN products p ON p.id = v.product_id
-            WHERE v.id = ${variantId} AND v.product_id = ${productId}
-              AND p.item_type = 'PRODUCT' AND v.stock IS NOT NULL
-            FOR UPDATE OF v
-          )
-          UPDATE product_variants v
-          SET stock = GREATEST(0, prev.stock - ${Number(qty) || 0})
-          FROM prev
-          WHERE v.id = prev.id
-          RETURNING v.name, prev.stock AS before, v.stock AS after
-        `) as { name: string; before: number; after: number }[];
-        if (sold.length > 0) {
-          await syncVariantTotal(productId);
-          const parent = (await sql`SELECT name FROM products WHERE id = ${productId}`) as { name: string }[];
-          await recordMovement({
-            productId,
-            productName: `${parent[0]?.name ?? 'Product'} (${sold[0].name})`,
-            type: 'SALE',
-            before: sold[0].before,
-            after: sold[0].after,
-            reference: orderId ?? null,
-          });
-          return;
-        }
-      }
-      // The row lock makes `prev` the count this update actually started from,
-      // even when two bills sell the same product at once.
-      const rows = (await sql`
-        WITH prev AS (
-          SELECT id, current_stock FROM products
-          WHERE id = ${productId} AND item_type = 'PRODUCT' AND current_stock IS NOT NULL
-            AND has_variants = false
-          FOR UPDATE
-        )
-        UPDATE products p
-        SET current_stock = GREATEST(0, prev.current_stock - ${Number(qty) || 0})
-        FROM prev
-        WHERE p.id = prev.id
-        RETURNING p.name, prev.current_stock AS before, p.current_stock AS after
-      `) as { name: string; before: number; after: number }[];
-      if (rows.length > 0) {
-        await recordMovement({
-          productId,
-          productName: rows[0].name,
-          type: 'SALE',
-          before: rows[0].before,
-          after: rows[0].after,
-          reference: orderId ?? null,
-        });
-      }
-    } catch (err) {
-      console.error(`Failed to decrement stock for ${productId}:`, err);
-    }
-  },
-
-  /** Also removes the product's variants and stock movements (ON DELETE CASCADE). */
   async deleteProduct(id: string): Promise<void> {
-    await this.ensureProductSchema();
+    await ensureSchema();
     await sql`DELETE FROM products WHERE id = ${id}`;
-  },
-
-  // STOCK MOVEMENTS
-  async listStockMovements(): Promise<StockMovement[]> {
-    await ensureMovementSchema();
-    const rows = await sql`SELECT * FROM stock_movements ORDER BY created_at DESC LIMIT 5000`;
-    return (rows as StockMovement[]).map((r) => ({
-      ...r,
-      quantity: Number(r.quantity),
-      stock_before: Number(r.stock_before),
-      stock_after: Number(r.stock_after),
-    }));
   },
 
   // CUSTOMERS
@@ -697,21 +259,9 @@ export const dbStore = {
       payload.customerAddress,
     );
 
-    // Same stale-id guard as the regular sale path.
-    await this.ensureProductSchema();
-    const liveProductIds = await filterLiveProductIds(
-      payload.items.map((item) => item.product_id),
-    );
-    const liveVariantIds = await filterLiveVariantIds(
-      payload.items.map((item) => item.variant_id),
-    );
-
     // Each cart line becomes one order item, snapshotting its name and price.
     const finalOrderItems: Omit<OrderItemRow, 'id'>[] = payload.items.map((item) => ({
       order_id: payload.orderId,
-      product_id:
-        item.product_id && liveProductIds.has(item.product_id) ? item.product_id : null,
-      variant_id: item.variant_id && liveVariantIds.has(item.variant_id) ? item.variant_id : null,
       snapshot_name: item.name,
       snapshot_price: item.price,
       quantity: item.qty,
@@ -741,34 +291,18 @@ export const dbStore = {
     `;
 
     // Insert order items now that the order row exists.
-    await this.ensureProductSchema();
     await Promise.all(
       finalOrderItems.map((oi) =>
         sql`
           INSERT INTO order_items (
-            id, order_id, product_id, variant_id, snapshot_name, snapshot_price, quantity, offer_pct,
-            original_price
+            id, order_id, snapshot_name, snapshot_price, quantity, offer_pct, original_price
           ) VALUES (
-            ${uid()}, ${oi.order_id}, ${oi.product_id}, ${oi.variant_id ?? null},
+            ${uid()}, ${oi.order_id},
             ${oi.snapshot_name}, ${oi.snapshot_price}, ${oi.quantity}, ${oi.offer_pct},
             ${oi.original_price}
           )
         `
       ),
-    );
-
-    // Sell-through: reduce stock for every catalogued product on the bill.
-    await Promise.all(
-      payload.items
-        .filter((item) => item.product_id)
-        .map((item) =>
-          this.decrementStock(
-            item.product_id as string,
-            item.qty,
-            payload.orderId,
-            item.variant_id && liveVariantIds.has(item.variant_id) ? item.variant_id : null,
-          ),
-        ),
     );
 
     return { orderId: payload.orderId };
@@ -840,8 +374,6 @@ export const dbStore = {
     gstPercentage: number;
     gstAmount: number;
     items: {
-      product_id: string | null;
-      variant_id?: string | null;
       snapshot_name: string;
       snapshot_desc: string | null;
       snapshot_price: number;
@@ -849,7 +381,6 @@ export const dbStore = {
     }[];
   }): Promise<{ advanceOrderId: string }> {
     await this.ensureAdvanceSchema();
-    await this.ensureProductSchema();
     await ensurePaymentSchema();
     const customer = await this.upsertCustomer(
       payload.customerName,
@@ -873,23 +404,13 @@ export const dbStore = {
       )
     `;
 
-    // Same stale-id guard as the regular sale path, so a catalogue product removed
-    // after it was added to the cart cannot abort the advance order.
-    const liveProductIds = await filterLiveProductIds(
-      payload.items.map((it) => it.product_id),
-    );
-    const liveVariantIds = await filterLiveVariantIds(payload.items.map((it) => it.variant_id));
-
     await Promise.all(
       payload.items.map((it) =>
         sql`
           INSERT INTO advance_order_items (
-            id, advance_order_id, product_id, variant_id, snapshot_name, snapshot_desc,
-            snapshot_price, quantity
+            id, advance_order_id, snapshot_name, snapshot_desc, snapshot_price, quantity
           ) VALUES (
             ${uid()}, ${payload.advanceOrderId},
-            ${it.product_id && liveProductIds.has(it.product_id) ? it.product_id : null},
-            ${it.variant_id && liveVariantIds.has(it.variant_id) ? it.variant_id : null},
             ${it.snapshot_name}, ${it.snapshot_desc}, ${it.snapshot_price}, ${it.quantity}
           )
         `,
@@ -934,34 +455,10 @@ export const dbStore = {
     if (advance.status === 'COMPLETED') throw new Error('Advance order already finalized');
     if (advance.status === 'CANCELLED') throw new Error('Advance order was cancelled');
 
-    // A line loses its catalogue link when its product was deleted (ON DELETE SET
-    // NULL) — e.g. the catalogue was rebuilt after the advance was booked. Re-link
-    // those lines by product name so completing the order still reduces stock.
-    const liveProductIds = await filterLiveProductIds(advance.items.map((it) => it.product_id));
-    const unlinkedNames = advance.items
-      .filter((it) => !it.product_id || !liveProductIds.has(it.product_id))
-      .map((it) => it.snapshot_name.trim().toLowerCase());
-    const productIdByName = new Map<string, string>();
-    if (unlinkedNames.length > 0) {
-      const matches = await sql`
-        SELECT id, name FROM products WHERE lower(trim(name)) = ANY(${unlinkedNames})
-      `;
-      for (const row of matches as unknown as { id: string; name: string }[]) {
-        const key = row.name.trim().toLowerCase();
-        if (!productIdByName.has(key)) productIdByName.set(key, row.id);
-      }
-    }
-
     // Rebuild cart from the stored snapshot items. NUMERIC columns come back as
-    // strings, so coerce them before they reach the stock and total math.
+    // strings, so coerce them before they reach the total math.
     const cart: CartItem[] = advance.items.map((it) => ({
       id: it.id,
-      product_id:
-        it.product_id && liveProductIds.has(it.product_id)
-          ? it.product_id
-          : productIdByName.get(it.snapshot_name.trim().toLowerCase()) ?? null,
-      // submitOrder drops a variant link that no longer exists.
-      variant_id: it.product_id && liveProductIds.has(it.product_id) ? it.variant_id ?? null : null,
       name: it.snapshot_name,
       desc: it.snapshot_desc || '',
       price: Number(it.snapshot_price),

@@ -11,40 +11,14 @@
 --  UPGRADE block at the very bottom instead.
 -- =====================================================================
 
--- CATEGORIES ------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS categories (
-  id         TEXT PRIMARY KEY,
-  name       TEXT NOT NULL UNIQUE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
--- PRODUCTS & SERVICES ---------------------------------------------------
---   item_type = 'PRODUCT' -> physical item, tracks stock
---   item_type = 'SERVICE' -> delivery / packing / add-on, stock is NULL
+-- CATALOGUE (items picked in the billing panel) -------------------------
 CREATE TABLE IF NOT EXISTS products (
-  id                 TEXT PRIMARY KEY,
-  name               TEXT NOT NULL,
-  description        TEXT,
-  category           TEXT NOT NULL DEFAULT 'General',
-  gst_rate           NUMERIC NOT NULL DEFAULT 0,
-  hsn_code           TEXT,
-  selling_price      NUMERIC NOT NULL DEFAULT 0,
-
-  item_type          TEXT NOT NULL DEFAULT 'PRODUCT'
-                     CHECK (item_type IN ('PRODUCT', 'SERVICE')),
-  cost_price         NUMERIC NOT NULL DEFAULT 0,   -- records only
-  current_stock      NUMERIC,                      -- NULL for services
-  low_stock_alert    NUMERIC,                      -- NULL for services
-  offer_discount_pct NUMERIC NOT NULL DEFAULT 0,
-  offer_price        NUMERIC,
-  is_active          BOOLEAN NOT NULL DEFAULT TRUE,
-
-  created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+  id            TEXT PRIMARY KEY,
+  name          TEXT NOT NULL,
+  description   TEXT,
+  selling_price NUMERIC NOT NULL DEFAULT 0,   -- default price (0 = none)
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
-CREATE INDEX IF NOT EXISTS idx_products_category ON products (category);
-CREATE INDEX IF NOT EXISTS idx_products_active   ON products (is_active);
-CREATE INDEX IF NOT EXISTS idx_products_type     ON products (item_type);
 
 -- CUSTOMERS -------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS customers (
@@ -98,7 +72,6 @@ CREATE INDEX IF NOT EXISTS idx_orders_created   ON orders (created_at DESC);
 CREATE TABLE IF NOT EXISTS order_items (
   id             TEXT PRIMARY KEY,
   order_id       TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
-  product_id     TEXT REFERENCES products (id) ON DELETE SET NULL,
   snapshot_name  TEXT NOT NULL,
   snapshot_price NUMERIC NOT NULL DEFAULT 0,
   quantity       NUMERIC NOT NULL DEFAULT 1,
@@ -107,7 +80,6 @@ CREATE TABLE IF NOT EXISTS order_items (
 );
 
 CREATE INDEX IF NOT EXISTS idx_order_items_order   ON order_items (order_id);
-CREATE INDEX IF NOT EXISTS idx_order_items_product ON order_items (product_id);
 
 -- EXPENSES --------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS expenses (
@@ -156,7 +128,6 @@ CREATE INDEX IF NOT EXISTS idx_advance_status   ON advance_orders (status);
 CREATE TABLE IF NOT EXISTS advance_order_items (
   id               TEXT PRIMARY KEY,
   advance_order_id TEXT NOT NULL REFERENCES advance_orders (id) ON DELETE CASCADE,
-  product_id       TEXT REFERENCES products (id) ON DELETE SET NULL,
   snapshot_name    TEXT NOT NULL,
   snapshot_desc    TEXT,
   snapshot_price   NUMERIC NOT NULL DEFAULT 0,
@@ -175,38 +146,6 @@ CREATE TABLE IF NOT EXISTS staff (
   is_active    BOOLEAN NOT NULL DEFAULT TRUE,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
--- PRODUCT VARIANTS (sizes / colours / SKUs; options for services) ---------
--- products.tamil_name, products.barcode, products.has_variants and the
--- variant_id columns on order_items / advance_order_items are added by the
--- app on first run (lib/dbStore.ts ensureProductSchema).
-CREATE TABLE IF NOT EXISTS product_variants (
-  id          TEXT PRIMARY KEY,
-  product_id  TEXT NOT NULL REFERENCES products (id) ON DELETE CASCADE,
-  name        TEXT NOT NULL,
-  price       NUMERIC,                  -- NULL = product price
-  cost_price  NUMERIC,                  -- NULL = product cost
-  stock       NUMERIC,                  -- NULL for service options
-  barcode     TEXT,
-  sort_order  INTEGER NOT NULL DEFAULT 0,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS idx_product_variants_product ON product_variants (product_id);
-
--- STOCK MOVEMENTS (audit ledger; quantity is signed: + in / − out) --------
-CREATE TABLE IF NOT EXISTS stock_movements (
-  id            TEXT PRIMARY KEY,
-  product_id    TEXT REFERENCES products (id) ON DELETE CASCADE,  -- history goes with the product
-  product_name  TEXT NOT NULL,          -- "Name (Variant)" at the time of the movement
-  movement_type TEXT NOT NULL,          -- OPENING | RESTOCK | RETURN | SALE | LOSS | RECONCILE | EDIT
-  quantity      NUMERIC NOT NULL,
-  stock_before  NUMERIC NOT NULL,
-  stock_after   NUMERIC NOT NULL,
-  reference     TEXT,                   -- invoice number for SALE rows
-  note          TEXT,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX IF NOT EXISTS idx_stock_movements_created ON stock_movements (created_at DESC);
 
 -- SHOP SETTINGS (single row, id = 'default') -----------------------------
 CREATE TABLE IF NOT EXISTS shop_settings (
@@ -248,29 +187,7 @@ INSERT INTO shop_settings (
 )
 ON CONFLICT (id) DO NOTHING;
 
--- Starter categories ----------------------------------------------------
--- None are seeded. Add your own from the POS category
--- manager (Sidebar -> Categories). Products fall back to 'General'.
-
--- =====================================================================
---  UPGRADE BLOCK - run these on an EXISTING database
---  (safe to re-run; the app also applies this automatically)
--- =====================================================================
--- ALTER TABLE products    ADD COLUMN IF NOT EXISTS item_type          TEXT NOT NULL DEFAULT 'PRODUCT';
--- ALTER TABLE products    ADD COLUMN IF NOT EXISTS cost_price         NUMERIC NOT NULL DEFAULT 0;
--- ALTER TABLE products    ADD COLUMN IF NOT EXISTS current_stock      NUMERIC;
--- ALTER TABLE products    ADD COLUMN IF NOT EXISTS low_stock_alert    NUMERIC;
--- ALTER TABLE products    ADD COLUMN IF NOT EXISTS offer_discount_pct NUMERIC NOT NULL DEFAULT 0;
--- ALTER TABLE products    ADD COLUMN IF NOT EXISTS offer_price        NUMERIC;
--- ALTER TABLE products    ADD COLUMN IF NOT EXISTS is_active          BOOLEAN NOT NULL DEFAULT TRUE;
--- ALTER TABLE order_items ADD COLUMN IF NOT EXISTS offer_pct          NUMERIC NOT NULL DEFAULT 0;
--- CREATE TABLE IF NOT EXISTS shop_settings ( ...same definition as above... );
--- CREATE INDEX IF NOT EXISTS idx_products_category ON products (category);
--- CREATE INDEX IF NOT EXISTS idx_products_active   ON products (is_active);
--- CREATE INDEX IF NOT EXISTS idx_products_type     ON products (item_type);
--- CREATE INDEX IF NOT EXISTS idx_order_items_product ON order_items (product_id);
-
--- SANITY CHECK: expect 12 tables, and 'MAAVIKS DTF' in shop_settings
+-- SANITY CHECK: expect 10 tables, and 'MAAVIKS DTF' in shop_settings
 -- SELECT table_name FROM information_schema.tables
 --   WHERE table_schema = 'public' ORDER BY table_name;
 -- SELECT shop_name, phone, email FROM shop_settings WHERE id = 'default';

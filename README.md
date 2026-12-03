@@ -1,6 +1,6 @@
-# MAAVIKS DTF — POS & Inventory Billing System
+# MAAVIKS DTF — POS & Billing System
 
-A PWA-enabled Point of Sale (POS), billing, and inventory management system for **MAAVIKS DTF**, Tiruppur. It handles quick invoice generation, WhatsApp delivery of digital receipts, order history, GST / non-GST billing with two revenue dashboards, stock management with low-stock alerts, and an editable shop profile.
+A PWA-enabled Point of Sale (POS) and billing system for **MAAVIKS DTF**, Tiruppur. It handles quick invoice generation, WhatsApp delivery of digital receipts, order history, GST / non-GST billing with two revenue dashboards, and an editable shop profile.
 
 ## Features
 
@@ -16,32 +16,21 @@ A PWA-enabled Point of Sale (POS), billing, and inventory management system for 
 ### ⚙️ Shop Settings (Admin only)
 - Edit the shop profile used everywhere: owner name, shop name, tagline, phone, email, address, city, business hours, Instagram link and GSTIN
 - Upload or reset the **shop logo** (auto-resized to 512px and stored with the profile)
-- Edit the **product catalogue** inline — add, rename, re-price, change GST % / HSN, delete items
-- Create catalogue categories without leaving the screen
-- Changes flow straight to the public store page (`/`), printed invoices/receipts, the PWA manifest and app icon
+- Changes flow straight to the public store page (`/store`), printed invoices/receipts, the PWA manifest and app icon
 - The `shop_settings` table is created automatically on first run — no manual migration needed
 
 ### 🧾 POS Billing Panel
-- Quick invoice generator with a searchable product catalog
+- Quick invoice generator with a searchable catalogue
+- **Add To Catalog** saves an item's name, optional description and default price; edit or delete items from the Catalog picker on any bill row
 - Add custom items with price and quantity controls
 - Manual discounts (fixed ₹ or percent %)
 - **GST Invoice / Non-GST Bill toggle** at the point of billing
-- **Changeable GST %** — pre-filled from each product's default GST rate, editable per sale
+- **Changeable GST %**, editable per sale
 - Optional delivery fee
 - Cash payment tracking with auto-calculated change return
 - Backdate support (custom / past bill dates)
 - Online / Offline (POS) order source toggle
 - Send the bill directly to the customer via WhatsApp with a digital invoice link
-
-### 📦 Inventory (Admin only)
-- Full CRUD on the catalogue — **products and services** in one list
-- **Product ⇄ Service switch** at the top of the item form. Services (delivery, packing, add-ons) support price, cost, GST, HSN, offers and notes but carry **no stock**
-- Per-item **cost price** (records only, never used in billing) and **Active** flag (inactive items are hidden from the Billing Panel)
-- **Stock tracking** on products with a **low-stock alert** that flags the row in red
-- Stock is **decremented automatically** when a bill is completed; services are skipped
-- **Automatic offers** — set an offer % and price once, and it is applied automatically whenever the item is added to a bill and shown on the invoice
-- Per-product **GST rate** (used to pre-fill GST at billing) and **HSN code**
-- Export the complete catalogue to CSV (type, cost, stock, low-stock alert, offer and active status included)
 
 ### 📜 Order History
 - Search orders by ID, customer name, or phone number
@@ -136,11 +125,9 @@ Open http://localhost:3000.
 
 5. **Post-deploy checks**
    - POS login accepts the new passcodes (and *only* those).
-   - A **product** sale decrements stock.
-   - A **service** sale leaves stock untouched.
-   - Automatic offers apply on cart and invoices.
+   - Items saved with Add To Catalog appear in the Catalog picker.
    - WhatsApp invoice links resolve.
-   - Shop Settings changes (name, logo, categories) appear on `/`, invoices and the manifest.
+   - Shop Settings changes (name, logo) appear on `/`, invoices and the manifest.
 
 > Keep the repo private and never commit `.env.local`. `.env.example` is the only
 > env file that belongs in git.
@@ -148,7 +135,7 @@ Open http://localhost:3000.
 ## Data Model
 
 - **shop_settings** — single row (`id = 'default'`) holding the shop profile: owner name, shop name, tagline, phone, email, address, city, business hours, Instagram link, GSTIN, the uploaded logo (stored as a data URL) and `accent_color` (the app-wide theme colour).
-- **products** — the catalogue. Rows are either `PRODUCT` (physical, stock-tracked) or `SERVICE` (non-stocked add-ons). Each row carries `selling_price`, `cost_price`, `gst_rate`, `hsn_code`, `current_stock` / `low_stock_alert` (NULL for services), `offer_discount_pct` / `offer_price` and `is_active`.
+- **products** — the catalogue: `name`, optional `description` and default `selling_price`. Bills snapshot each line's name and price, so editing or deleting a catalogue item never changes past invoices.
 - **order_items** — invoice lines, snapshotting name, price, quantity and the `offer_pct` that was applied.
 - **customers**, **orders**, **order_items** — sales records. `orders.is_gst` flags GST invoices vs non-GST bills, which powers the two revenue dashboards.
 
@@ -157,7 +144,7 @@ See `schema.sql` for the full schema.
 ## Roles
 
 - **Staff** — Billing Panel, Order History (view-only).
-- **Admin** — Full access, including Inventory CRUD, Shop Settings, Analytics, and delete permissions.
+- **Admin** — Full access, including Shop Settings, Analytics, and delete permissions.
 
 The role is determined by which passcode is used to log in.
 

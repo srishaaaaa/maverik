@@ -20,7 +20,7 @@ export async function GET() {
   const manifest = {
     name: `${shop.shop_name} - POS`,
     short_name: shop.shop_name,
-    description: `${shop.shop_name} Point of Sale, Billing & Inventory Management`,
+    description: `${shop.shop_name} Point of Sale & Billing`,
     start_url: "/pos",
     display: "standalone",
     background_color: "#FFFFFF",

@@ -11,7 +11,7 @@ import { sql } from './db';
  * Adding a migration: append statements to `migrations()` and bump
  * SCHEMA_VERSION. Statements must stay idempotent (IF NOT EXISTS etc.).
  */
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 const migrations = () => [
   sql`
@@ -45,6 +45,12 @@ const migrations = () => [
   sql`ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS hsn_code TEXT NOT NULL DEFAULT ''`,
   // v7: GST % that new GST invoices start with (Settings).
   sql`ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS default_gst_pct NUMERIC NOT NULL DEFAULT 18`,
+  // v8: bank details and terms printed on A4 invoices (Settings).
+  sql`ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS bank_name TEXT NOT NULL DEFAULT ''`,
+  sql`ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS bank_account TEXT NOT NULL DEFAULT ''`,
+  sql`ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS bank_ifsc TEXT NOT NULL DEFAULT ''`,
+  sql`ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS bank_branch TEXT NOT NULL DEFAULT ''`,
+  sql`ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS invoice_terms TEXT NOT NULL DEFAULT 'Custom-printed items are made to order and are non-returnable.'`,
 
   // Catalogue items: name, description and default price only.
   sql`DROP TABLE IF EXISTS stock_movements`,

@@ -1,3 +1,4 @@
+import React from "react";
 import { dbStore } from "@/lib/dbStore";
 import { getShopSettings, shopLogoSrc, formatPhone } from "@/lib/shopSettings";
 import { ArrowLeft, FileText } from "lucide-react";
@@ -187,6 +188,34 @@ export default async function InvoicePage({
 
   const halfGstRate = order.gst_percentage ? order.gst_percentage / 2 : 9;
   const halfGstAmount = gstAmountNum > 0 ? gstAmountNum / 2 : 0;
+
+  // A4 table: share bill discount and GST across lines by value, so the
+  // Taxable Value and Tax Amount columns add up to the totals below.
+  const afterDiscountNum = Math.max(0, subtotalNum - discountNum);
+  const taxableTotalNum = order.is_gst
+    ? gstInclusive
+      ? afterDiscountNum - gstAmountNum
+      : afterDiscountNum
+    : afterDiscountNum;
+  const lines = order.items.map((item) => {
+    const unit = Number(item.snapshot_price) || 0;
+    const qty = Number(item.quantity) || 0;
+    const gross = unit * qty;
+    const share = subtotalNum > 0 ? gross / subtotalNum : 0;
+    const tax = order.is_gst ? gstAmountNum * share : 0;
+    const taxable = afterDiscountNum * share - (gstInclusive ? tax : 0);
+    return { item, unit, qty, gross, taxable, tax, amount: order.is_gst ? taxable + tax : gross };
+  });
+  const totalQty = lines.reduce((s, l) => s + l.qty, 0);
+  const showHsn = order.is_gst && !!shop.hsn_code;
+  const hasBank = !!(shop.bank_name || shop.bank_account || shop.bank_ifsc || shop.bank_branch);
+  const terms = (shop.invoice_terms || "")
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const instagramHandle = shop.instagram_url
+    ? shop.instagram_url.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "@").replace(/\/$/, "")
+    : "";
 
   const formattedDate = new Date(order.bill_date).toLocaleDateString("en-IN", {
     day: "2-digit",
@@ -391,337 +420,275 @@ export default async function InvoicePage({
           </div>
         </div>
       ) : (
-        <div className="invoice-sheet w-full max-w-[760px] bg-white border border-zinc-200/80 shadow-xs rounded-sm p-6 sm:p-12 text-zinc-900 print:border-none print:shadow-none print:p-0 print:rounded-none">
-        {/* Header: Company & Invoice Info */}
-        <div className="flex flex-col sm:flex-row justify-between items-start gap-6 pb-6 border-b-2 border-[var(--accent)]">
-          <div className="flex items-start gap-3.5 sm:gap-4">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 shrink-0">
-              <img
-                src={shopLogo}
-                alt={shop.shop_name}
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <div className="space-y-1">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--accent)]">
-                {shop.shop_name}
-              </h1>
-              {shop.address && (
-                <p className="text-xs text-zinc-500 leading-relaxed max-w-xs">
-                  {shop.address}
-                </p>
-              )}
-              <div className="text-xs text-zinc-600 pt-1 space-y-0.5">
-                {shopPhone && <p>Phone: {shopPhone}</p>}
-                {shop.email && <p>Email: {shop.email}</p>}
-                {order.is_gst && (
-                  <p className="text-zinc-800 font-medium pt-0.5">
-                    GSTIN: <span className="font-mono">{shop.gstin || "—"}</span> • State Code: 33
-                  </p>
-                )}
-              </div>
-            </div>
+        <div className="invoice-sheet w-full max-w-[794px] bg-white border border-zinc-200/80 shadow-xs rounded-sm p-5 sm:p-8 text-zinc-900 print:border-none print:shadow-none print:p-0 print:rounded-none">
+          {/* Title bar */}
+          <div className="grid grid-cols-3 items-end mb-1.5">
+            <span />
+            <h1 className="text-center text-[13px] font-extrabold tracking-[0.25em] uppercase text-[var(--accent)]">
+              {order.is_gst ? "Tax Invoice" : "Invoice"}
+            </h1>
+            <span className="text-right text-[9px] font-bold uppercase tracking-wider text-zinc-500">
+              Original for Recipient
+            </span>
           </div>
 
-          <div className="sm:text-right space-y-1.5 shrink-0">
-            <div>
-              <span className="text-lg font-bold tracking-tight text-[var(--accent)] uppercase">
-                {order.is_gst ? "Tax Invoice" : "Invoice"}
-              </span>
-              <p className="text-xs font-mono text-zinc-500">#{order.id}</p>
-            </div>
-
-            <div className="text-xs text-zinc-600 space-y-0.5 pt-1">
-              <div>
-                <span className="text-zinc-400">Date: </span>
-                <span className="text-zinc-800 font-medium">{formattedDate}</span>
-              </div>
-              <div>
-                <span className="text-zinc-400">Time: </span>
-                <span className="text-zinc-700">{formattedTime}</span>
-              </div>
-              <div>
-                <span className="text-zinc-400">Payment: </span>
-                <span className="text-zinc-800 font-medium uppercase">
-                  {paymentLabel} • {order.status}
-                </span>
-              </div>
-              <div>
-                <span className="text-zinc-400">Channel: </span>
-                <span className="text-zinc-700 uppercase">{order.source}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Billed To Details */}
-        <div className="py-5 border-b border-zinc-200 flex flex-col sm:flex-row justify-between items-start gap-4 text-xs">
-          <div>
-            <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider mb-1">
-              Billed To
-            </div>
-            <div className="text-sm font-semibold text-zinc-900">
-              {order.customer_name?.trim() ? order.customer_name : "Counter Customer"}
-            </div>
-            {order.customer_phone ? (
-              <div className="text-xs text-zinc-600 font-mono mt-0.5">
-                +91 {order.customer_phone}
-              </div>
-            ) : (
-              <div className="text-xs text-zinc-400 italic mt-0.5">
-                Walk-in Counter Sale
-              </div>
-            )}
-            {order.customer_address && (
-              <div className="text-xs text-zinc-600 mt-0.5 max-w-[200px]">
-                {order.customer_address}
-              </div>
-            )}
-          </div>
-
-          <div className="sm:text-right text-xs text-zinc-500">
-            <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider mb-1">
-              Place of Supply
-            </div>
-            <div className="font-medium text-zinc-800">Tamil Nadu (33)</div>
-          </div>
-        </div>
-
-        {/* Particulars Table */}
-        <div className="py-4">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-zinc-200 text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-                <th className="pb-3 w-8 text-center">#</th>
-                <th className="pb-3">Item Description</th>
-                {order.is_gst && shop.hsn_code && <th className="pb-3 text-center w-16">HSN</th>}
-                <th className="pb-3 text-center w-12">Qty</th>
-                <th className="pb-3 text-right w-24">
-                  Rate (₹){order.is_gst && <span className="block text-[8px] font-normal normal-case tracking-normal text-zinc-400">{gstPriceNote}</span>}
-                </th>
-                <th className="pb-3 text-right w-28">
-                  Amount (₹){order.is_gst && <span className="block text-[8px] font-normal normal-case tracking-normal text-zinc-400">{gstPriceNote}</span>}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100">
-              {order.items.map((item, index: number) => {
-                const unitPrice = Number(item.snapshot_price) || 0;
-                const itemTotal = unitPrice * item.quantity;
-                return (
-                  <tr key={index}>
-                    <td className="py-3 text-center text-zinc-400 font-mono">
-                      {index + 1}
-                    </td>
-                    <td className="py-3">
-                      <div className="font-medium text-zinc-900">
-                        {item.snapshot_name}
-                      </div>
-                      {(() => {
-                        const offer = offerFor(item);
-                        return offer ? (
-                          <div className="mt-1 inline-block text-[10px] font-semibold text-[#15803D] bg-[#15803D]/8 border border-[#15803D]/25 rounded px-1.5 py-0.5">
-                            Offer product · Original price{" "}
-                            <span className="line-through">₹{inr(offer.original)}</span>
-                            {" "}· Offer −₹{inr(offer.save)} ({offer.pct}% off) · Now ₹{inr(offer.price)}
-                          </div>
-                        ) : null;
-                      })()}
-                    </td>
-                    {order.is_gst && shop.hsn_code && (
-                      <td className="py-3 text-center font-mono text-zinc-500">
-                        {shop.hsn_code}
-                      </td>
-                    )}
-                    <td className="py-3 text-center text-zinc-800 font-medium">
-                      {item.quantity}
-                    </td>
-                    <td className="py-3 text-right font-mono text-zinc-600">
-                      {unitPrice.toLocaleString("en-IN", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
-                    </td>
-                    <td className="py-3 text-right font-mono font-semibold text-zinc-900">
-                      {itemTotal.toLocaleString("en-IN", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Totals & Breakdown */}
-        <div className="border-t border-zinc-200 pt-4 flex flex-col sm:flex-row justify-between items-start gap-8 text-xs">
-          {/* Left Side: Amount in Words, Bank / UPI & Terms */}
-          <div className="space-y-4 max-w-sm">
-            <div>
-              <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider mb-0.5">
-                Amount in Words
-              </div>
-              <div className="text-xs font-medium text-zinc-800 italic">
-                {numberToWords(grandTotalNum)}
-              </div>
-            </div>
-
-            {/* Payment details */}
-            {(cashReceivedNum > 0 || order.payment_mode === "SPLIT") && (
-              <div className="text-xs text-zinc-600 space-y-0.5 pt-1">
-                {order.payment_mode === "SPLIT" ? (
-                  <>
-                    {splitParts.map(([label, amt]) => (
-                      <div key={label}>
-                        <span className="text-zinc-400">Paid by {label}: </span>
-                        <span className="font-mono font-medium text-zinc-800">
-                          ₹{amt.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                        </span>
-                      </div>
-                    ))}
-                    <div>
-                      <span className="text-zinc-400">Total Received: </span>
-                      <span className="font-mono font-medium text-zinc-800">
-                        ₹{cashReceivedNum.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                      </span>
-                    </div>
-                  </>
-                ) : (
-                  <div>
-                    <span className="text-zinc-400">
-                      {order.payment_mode === "GPAY"
-                        ? "Paid via QR / GPay: "
-                        : order.payment_mode === "CARD"
-                          ? "Paid by Card: "
-                          : "Cash Received: "}
-                    </span>
-                    <span className="font-mono font-medium text-zinc-800">
-                      ₹{cashReceivedNum.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                )}
-                {changeReturned > 0 && (
-                  <div>
-                    <span className="text-zinc-400">Change Returned: </span>
-                    <span className="font-mono font-medium text-zinc-800">
-                      ₹{changeReturned.toLocaleString("en-IN", { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Simple Terms */}
-            <div className="text-[11px] text-zinc-500 leading-relaxed pt-2">
-              <p className="font-medium text-zinc-700 mb-0.5">Terms & Notes:</p>
-              <p>• Custom-printed items are made to order and are non-returnable.</p>
-            </div>
-          </div>
-
-          {/* Right Side: Financial Breakdown */}
-          <div className="w-full sm:w-64 space-y-2 text-xs">
-            <div className="flex justify-between text-zinc-600">
-              <span>
-                Subtotal
-                {order.is_gst && (
-                  <span className="text-[9px] font-semibold text-zinc-400 uppercase ml-1">
-                    {gstPriceNote}
-                  </span>
-                )}
-              </span>
-              <span className="font-mono text-zinc-900">
-                ₹{subtotalNum.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
-            </div>
-
-            {offerSavingsNum > 0 && (
-              <div className="flex justify-between text-[#15803D]">
-                <span>Offer savings (already in rates)</span>
-                <span className="font-mono">₹{inr(offerSavingsNum)}</span>
-              </div>
-            )}
-
-            {discountNum > 0 && (
-              <div className="flex justify-between text-zinc-600">
-                <span>
-                  Discount {order.discount_type === "PERCENT" ? `(${order.discount_value}%)` : ""}
-                </span>
-                <span className="font-mono text-zinc-900">
-                  − ₹{discountNum.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </div>
-            )}
-
-            {order.is_gst && gstAmountNum > 0 && (
-              <>
-                <div className="pt-1 mt-1 border-t border-dashed border-zinc-200 flex justify-between text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
-                  {gstInclusive ? (
-                    <span>GST (included above)</span>
-                  ) : (
-                    <>
-                      <span>Taxable Value</span>
-                      <span className="font-mono normal-case tracking-normal text-zinc-600">
-                        ₹{Math.max(0, subtotalNum - discountNum).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    </>
+          <div className="border border-zinc-400 text-[11px] leading-snug">
+            {/* Shop + invoice details */}
+            <div className="grid grid-cols-1 sm:grid-cols-[1.35fr_1fr] border-b border-zinc-400">
+              <div className="flex items-start gap-3 p-3 border-b sm:border-b-0 sm:border-r border-zinc-400">
+                <img src={shopLogo} alt={shop.shop_name} className="w-16 h-16 shrink-0 object-contain" />
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-[15px] font-extrabold uppercase tracking-tight text-[var(--accent)]">{shop.shop_name}</p>
+                  {order.is_gst && shop.gstin && (
+                    <p className="font-bold">
+                      GSTIN: <span className="font-mono">{shop.gstin}</span>
+                    </p>
+                  )}
+                  {shop.address && (
+                    <p>
+                      <span className="font-semibold">Address:</span> {shop.address}
+                    </p>
+                  )}
+                  {shopPhone && (
+                    <p>
+                      <span className="font-semibold">Mobile:</span> {shopPhone}
+                    </p>
+                  )}
+                  {shop.email && (
+                    <p>
+                      <span className="font-semibold">Email:</span> {shop.email}
+                    </p>
+                  )}
+                  {instagramHandle && (
+                    <p>
+                      <span className="font-semibold">Instagram:</span> {instagramHandle}
+                    </p>
                   )}
                 </div>
-                <div className="flex justify-between text-zinc-600">
-                  <span>CGST ({halfGstRate.toFixed(1)}%)</span>
-                  <span className="font-mono text-zinc-800">
-                    ₹{halfGstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-                <div className="flex justify-between text-zinc-600">
-                  <span>SGST ({halfGstRate.toFixed(1)}%)</span>
-                  <span className="font-mono text-zinc-800">
-                    ₹{halfGstAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-              </>
-            )}
+              </div>
+              <div className="grid grid-cols-2 auto-rows-fr">
+                {[
+                  ["Invoice #", order.id],
+                  ["Invoice Date", `${formattedDate}, ${formattedTime}`],
+                  ["Place of Supply", "33-TAMIL NADU"],
+                  ["Payment", `${paymentLabel}${order.status && order.status !== "COMPLETED" ? ` · ${order.status}` : ""}`],
+                ].map(([label, value], i) => (
+                  <div
+                    key={label}
+                    className={`p-3 border-zinc-400 ${i % 2 === 0 ? "border-r" : ""} ${i < 2 ? "border-b" : ""}`}
+                  >
+                    <p className="font-semibold text-zinc-500">{label}:</p>
+                    <p className="font-bold break-all">{value}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
 
-            {deliveryFeeNum > 0 && (
-              <div className="flex justify-between text-zinc-600 pt-1 border-t border-dashed border-zinc-200">
-                <span>Delivery Fee</span>
-                <span className="font-mono text-zinc-800">
-                  ₹{deliveryFeeNum.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
+            {/* Customer */}
+            <div className="p-3 border-b border-zinc-400 space-y-0.5">
+              <p className="font-bold">Customer Details:</p>
+              <p className="font-bold uppercase">
+                {order.customer_name?.trim() ? order.customer_name : "Counter Customer"}
+              </p>
+              {order.customer_phone && <p>Mobile: +91 {order.customer_phone}</p>}
+              {order.customer_address && (
+                <p className="max-w-sm">
+                  <span className="font-semibold">Address:</span> {order.customer_address}
+                </p>
+              )}
+            </div>
+
+            {/* Items */}
+            <table className="w-full border-collapse text-[11px]">
+              <thead>
+                <tr className="bg-[var(--accent-wash)] text-[10px] font-bold">
+                  <th className="p-2 w-8 text-center border-b border-r border-zinc-400">#</th>
+                  <th className="p-2 text-left border-b border-r border-zinc-400">Item</th>
+                  {showHsn && <th className="p-2 w-20 text-center border-b border-r border-zinc-400">HSN/SAC</th>}
+                  <th className="p-2 w-24 text-right border-b border-r border-zinc-400">Rate / Item</th>
+                  <th className="p-2 w-14 text-center border-b border-r border-zinc-400">Qty</th>
+                  {order.is_gst && (
+                    <>
+                      <th className="p-2 w-24 text-right border-b border-r border-zinc-400">Taxable Value</th>
+                      <th className="p-2 w-24 text-right border-b border-r border-zinc-400">Tax Amount</th>
+                    </>
+                  )}
+                  <th className="p-2 w-28 text-right border-b border-zinc-400">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="align-top">
+                {lines.map(({ item, unit, qty, taxable, tax, amount }, index) => {
+                  const offer = offerFor(item);
+                  return (
+                    <tr key={index}>
+                      <td className="p-2 text-center border-r border-zinc-300">{index + 1}</td>
+                      <td className="p-2 border-r border-zinc-300">
+                        <p className="font-bold uppercase">{item.snapshot_name}</p>
+                        {offer && (
+                          <p className="text-[9px] font-semibold text-[#15803D]">
+                            Offer {offer.pct}% off · was <span className="line-through">₹{inr(offer.original)}</span>
+                          </p>
+                        )}
+                      </td>
+                      {showHsn && <td className="p-2 text-center font-mono border-r border-zinc-300">{shop.hsn_code}</td>}
+                      <td className="p-2 text-right font-mono border-r border-zinc-300">{inr(unit)}</td>
+                      <td className="p-2 text-center border-r border-zinc-300">{qty}</td>
+                      {order.is_gst && (
+                        <>
+                          <td className="p-2 text-right font-mono border-r border-zinc-300">{inr(taxable)}</td>
+                          <td className="p-2 text-right font-mono border-r border-zinc-300">
+                            {inr(tax)}
+                            <span className="block text-[9px] text-zinc-500">({Number(order.gst_percentage) || 0}%)</span>
+                          </td>
+                        </>
+                      )}
+                      <td className="p-2 text-right font-mono font-bold">{inr(amount)}</td>
+                    </tr>
+                  );
+                })}
+                {/* Filler keeps the column lines running down the page */}
+                <tr aria-hidden="true">
+                  {Array.from({ length: 5 + (showHsn ? 1 : 0) + (order.is_gst ? 2 : 0) }).map((_, i, arr) => (
+                    <td
+                      key={i}
+                      style={{ height: `${Math.max(40, 220 - lines.length * 36)}px` }}
+                      className={i < arr.length - 1 ? "border-r border-zinc-300" : ""}
+                    />
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+
+            {/* Count + totals */}
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_280px] border-t border-zinc-400">
+              <div className="p-2 sm:border-r border-zinc-400 font-semibold text-zinc-600">
+                Total Items / Qty : {lines.length} / {totalQty}
+                {offerSavingsNum + discountNum > 0 && (
+                  <p className="mt-1 font-bold text-[#15803D]">You saved ₹{inr(offerSavingsNum + discountNum)} on this bill</p>
+                )}
+              </div>
+              <div className="p-2 space-y-1">
+                {(discountNum > 0 || !order.is_gst) && (
+                  <div className="flex justify-between">
+                    <span>Sub Total</span>
+                    <span className="font-mono">₹{inr(subtotalNum)}</span>
+                  </div>
+                )}
+                {discountNum > 0 && (
+                  <div className="flex justify-between">
+                    <span>Discount{order.discount_type === "PERCENT" ? ` (${order.discount_value}%)` : ""}</span>
+                    <span className="font-mono">− ₹{inr(discountNum)}</span>
+                  </div>
+                )}
+                {order.is_gst && (
+                  <>
+                    <div className="flex justify-between font-bold">
+                      <span>Taxable Amount</span>
+                      <span className="font-mono">₹{inr(taxableTotalNum)}</span>
+                    </div>
+                    {gstAmountNum > 0 && (
+                      <>
+                        <div className="flex justify-between">
+                          <span>CGST {halfGstRate}%</span>
+                          <span className="font-mono">₹{inr(halfGstAmount)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span>SGST {halfGstRate}%</span>
+                          <span className="font-mono">₹{inr(gstAmountNum - halfGstAmount)}</span>
+                        </div>
+                      </>
+                    )}
+                  </>
+                )}
+                {deliveryFeeNum > 0 && (
+                  <div className="flex justify-between">
+                    <span>Delivery Charges</span>
+                    <span className="font-mono">₹{inr(deliveryFeeNum)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between items-baseline pt-1.5 mt-1 border-t border-zinc-400">
+                  <span className="text-[14px] font-extrabold">Total</span>
+                  <span className="font-mono text-[18px] font-extrabold text-[var(--accent)]">₹{inr(grandTotalNum)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-2 py-1.5 border-t border-zinc-400">
+              <span className="text-zinc-600">Total amount (in words): </span>
+              <span className="font-semibold">INR {numberToWords(grandTotalNum)}.</span>
+            </div>
+            <div className="flex justify-end border-t border-zinc-400">
+              <div className="w-full sm:w-[280px] flex justify-between px-2 py-1.5 font-bold sm:border-l border-zinc-400">
+                <span>Amount Payable:</span>
+                <span className="font-mono">₹{inr(grandTotalNum)}</span>
+              </div>
+            </div>
+
+            {/* Bank / payment + signatory */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 border-t border-zinc-400">
+              <div className="p-3 sm:border-r border-zinc-400 space-y-3">
+                {hasBank && (
+                  <div>
+                    <p className="font-bold mb-1">Bank Details:</p>
+                    <div className="grid grid-cols-[90px_1fr] gap-x-2 gap-y-0.5">
+                      {shop.bank_name && (<><span className="text-zinc-600">Bank:</span><span className="font-semibold">{shop.bank_name}</span></>)}
+                      {shop.bank_account && (<><span className="text-zinc-600">Account #:</span><span className="font-semibold font-mono">{shop.bank_account}</span></>)}
+                      {shop.bank_ifsc && (<><span className="text-zinc-600">IFSC Code:</span><span className="font-semibold font-mono">{shop.bank_ifsc}</span></>)}
+                      {shop.bank_branch && (<><span className="text-zinc-600">Branch:</span><span className="font-semibold">{shop.bank_branch}</span></>)}
+                    </div>
+                  </div>
+                )}
+                <div>
+                  <p className="font-bold mb-1">Payment Details:</p>
+                  <div className="grid grid-cols-[90px_1fr] gap-x-2 gap-y-0.5">
+                    <span className="text-zinc-600">Mode:</span>
+                    <span className="font-semibold">{paymentLabel}</span>
+                    {order.payment_mode === "SPLIT" &&
+                      splitParts.map(([label, amt]) => (
+                        <React.Fragment key={label}>
+                          <span className="text-zinc-600">{label}:</span>
+                          <span className="font-semibold font-mono">₹{inr(amt)}</span>
+                        </React.Fragment>
+                      ))}
+                    {cashReceivedNum > 0 && (
+                      <>
+                        <span className="text-zinc-600">Received:</span>
+                        <span className="font-semibold font-mono">₹{inr(cashReceivedNum)}</span>
+                      </>
+                    )}
+                    {changeReturned > 0 && (
+                      <>
+                        <span className="text-zinc-600">Change:</span>
+                        <span className="font-semibold font-mono">₹{inr(changeReturned)}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <div className="p-3 flex flex-col justify-between min-h-[110px] border-t sm:border-t-0 border-zinc-400">
+                <p className="text-right text-[10px] text-zinc-600">For {shop.shop_name.toUpperCase()}</p>
+                <p className="text-right text-[10px] text-zinc-600 pt-10">Authorised Signatory</p>
+              </div>
+            </div>
+
+            {/* Terms */}
+            {terms.length > 0 && (
+              <div className="p-3 border-t border-zinc-400">
+                <p className="font-bold mb-1">Terms and Conditions:</p>
+                <p className="mb-1 text-zinc-700">Thanks for doing business with us!</p>
+                <ol className="list-decimal pl-4 space-y-0.5 text-zinc-700">
+                  {terms.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ol>
               </div>
             )}
-
-            <div className="border-t-2 border-[var(--accent)] pt-2.5 mt-2 flex justify-between items-baseline">
-              <span className="text-sm font-bold text-[var(--accent)] uppercase">
-                Total
-              </span>
-              <span className="font-mono text-lg font-bold text-[var(--accent)]">
-                ₹{grandTotalNum.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
-            </div>
-            {offerSavingsNum + discountNum > 0 && (
-              <div className="text-right text-[11px] font-bold text-[#15803D]">
-                You saved ₹{inr(offerSavingsNum + discountNum)} on this bill
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Signatory & Machine Note */}
-        <div className="mt-12 pt-6 border-t border-[var(--accent)]/30 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-6 text-xs">
-          <div className="text-[11px] text-zinc-400">
-            Thank you for your visit! • {shop.shop_name} POS
           </div>
 
-          <div className="sm:text-right space-y-1 self-end">
-            <div className="border-b border-zinc-300 w-36 mb-1 ml-auto"></div>
-            <div className="font-semibold text-zinc-800 text-xs">
-              Authorised Signatory
-            </div>
-            <div className="text-[10px] text-zinc-400">For {shop.shop_name}</div>
+          <div className="mt-1.5 flex justify-between gap-4 text-[9px] text-zinc-500">
+            <span>Page 1 / 1 • This is a computer generated document.</span>
+            <span className="font-semibold">{shop.shop_name}</span>
           </div>
-        </div>
         </div>
       )}
     </div>

@@ -372,6 +372,11 @@ export async function updateShopSettings(data: ShopSettings): Promise<ShopSettin
     services: data.services.trim(),
     gstin: data.gstin.trim(),
     hsn_code: (data.hsn_code || "").trim().slice(0, 20),
+    bank_name: (data.bank_name || "").trim().slice(0, 80),
+    bank_account: (data.bank_account || "").trim().slice(0, 40),
+    bank_ifsc: (data.bank_ifsc || "").trim().toUpperCase().slice(0, 20),
+    bank_branch: (data.bank_branch || "").trim().slice(0, 80),
+    invoice_terms: (data.invoice_terms || "").trim().slice(0, 2000),
     // 0 < rate <= 100, two decimals; anything else falls back to 18.
     default_gst_pct:
       Number(data.default_gst_pct) > 0 && Number(data.default_gst_pct) <= 100

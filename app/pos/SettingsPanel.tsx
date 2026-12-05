@@ -25,6 +25,7 @@ import {
   Eye,
   EyeOff,
   Users,
+  FileText,
 } from "lucide-react";
 import type { ShopSettings } from "@/lib/types";
 import {
@@ -535,6 +536,50 @@ export default function SettingsPanel({
                 setGstDraft(v.replace(/[^0-9.]/g, ""));
                 setStatus(null);
               }}
+            />
+            <TextField
+              id="set-bank-name"
+              label="Bank Name (on A4 invoices)"
+              icon={<Hash className="w-3.5 h-3.5" />}
+              value={form.bank_name}
+              placeholder="Optional — leave blank to hide bank details"
+              onChange={(v) => setField("bank_name", v)}
+            />
+            <TextField
+              id="set-bank-account"
+              label="Account Number"
+              icon={<Hash className="w-3.5 h-3.5" />}
+              value={form.bank_account}
+              placeholder="Optional"
+              mono
+              inputMode="numeric"
+              onChange={(v) => setField("bank_account", v)}
+            />
+            <TextField
+              id="set-bank-ifsc"
+              label="IFSC Code"
+              icon={<Hash className="w-3.5 h-3.5" />}
+              value={form.bank_ifsc}
+              placeholder="Optional"
+              mono
+              onChange={(v) => setField("bank_ifsc", v)}
+            />
+            <TextField
+              id="set-bank-branch"
+              label="Bank Branch"
+              icon={<Hash className="w-3.5 h-3.5" />}
+              value={form.bank_branch}
+              placeholder="Optional"
+              onChange={(v) => setField("bank_branch", v)}
+            />
+            <TextAreaField
+              id="set-invoice-terms"
+              label="Invoice Terms & Conditions (one per line)"
+              icon={<FileText className="w-3.5 h-3.5" />}
+              value={form.invoice_terms}
+              placeholder="Optional — leave blank to hide"
+              onChange={(v) => setField("invoice_terms", v)}
+              className="sm:col-span-2"
             />
           </div>
 

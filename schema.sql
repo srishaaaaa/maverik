@@ -163,6 +163,11 @@ CREATE TABLE IF NOT EXISTS shop_settings (
   gstin          TEXT NOT NULL DEFAULT '',
   hsn_code       TEXT NOT NULL DEFAULT '',
   default_gst_pct NUMERIC NOT NULL DEFAULT 18,
+  bank_name      TEXT NOT NULL DEFAULT '',
+  bank_account   TEXT NOT NULL DEFAULT '',
+  bank_ifsc      TEXT NOT NULL DEFAULT '',
+  bank_branch    TEXT NOT NULL DEFAULT '',
+  invoice_terms  TEXT NOT NULL DEFAULT 'Custom-printed items are made to order and are non-returnable.',
   accent_color   TEXT NOT NULL DEFAULT '#EC1F24',
   logo_data_url  TEXT,
   updated_at     TIMESTAMPTZ NOT NULL DEFAULT now()

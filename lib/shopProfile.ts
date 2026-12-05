@@ -104,6 +104,11 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   gstin: '',
   hsn_code: '',
   default_gst_pct: 18,
+  bank_name: '',
+  bank_account: '',
+  bank_ifsc: '',
+  bank_branch: '',
+  invoice_terms: 'Custom-printed items are made to order and are non-returnable.',
   accent_color: DEFAULT_ACCENT,
   logo_data_url: null,
 };

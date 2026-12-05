@@ -149,6 +149,12 @@ export type ShopSettings = {
   gstin: string;
   default_gst_pct: number; // GST % new GST invoices start with
   hsn_code: string; // HSN/SAC on GST invoices; blank hides the column
+  // A4 invoice footer: bank details (blank hides the box) and terms, one per line.
+  bank_name: string;
+  bank_account: string;
+  bank_ifsc: string;
+  bank_branch: string;
+  invoice_terms: string;
   accent_color: string; // hex e.g. '#EC1F24' — drives the theme app-wide
   logo_data_url: string | null; // data:image/...; null = use bundled /logo.png
   updated_at?: string;

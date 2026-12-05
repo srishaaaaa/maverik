@@ -4,6 +4,7 @@ import { ArrowLeft, FileText } from "lucide-react";
 import Link from "next/link";
 import { AdvanceReceiptActions } from "./AdvanceReceiptActions";
 import { advanceCharges } from "@/lib/advanceCharges";
+import { numberToWords } from "@/lib/numberToWords";
 
 export default async function AdvanceReceiptPage({
   params,
@@ -93,6 +94,26 @@ export default async function AdvanceReceiptPage({
         timeZone: "Asia/Kolkata",
       })
     : null;
+
+  const halfGstRate = charges.gstPercentage / 2;
+  const halfGstAmount = charges.gstAmount / 2;
+  const totalQty = advance.items.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
+  const hasBank = !!(shop.bank_name || shop.bank_account || shop.bank_ifsc || shop.bank_branch);
+  const terms = (shop.invoice_terms || "")
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const instagramHandle = shop.instagram_url
+    ? shop.instagram_url.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "@").replace(/\/$/, "")
+    : "";
+  const formattedTime = new Date(advance.created_at).toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Kolkata",
+  });
+  const dueLabel = isCompleted ? "Total Paid" : "Balance Due";
+  const dueNum = isCompleted ? depositNum + balancePaidNum : balanceNum;
 
   return (
     <div
@@ -301,249 +322,233 @@ export default async function AdvanceReceiptPage({
           </div>
         </div>
       ) : (
-      <div className="invoice-sheet w-full max-w-[760px] bg-white border border-zinc-200/80 shadow-xs rounded-sm p-6 sm:p-12 text-zinc-900 print:border-none print:shadow-none print:p-0 print:rounded-none">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row justify-between items-start gap-6 pb-6 border-b-2 border-[var(--accent)]">
-          <div className="flex items-start gap-3.5 sm:gap-4">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 shrink-0">
-              <img
-                src={shopLogo}
-                alt={shop.shop_name}
-                className="w-full h-full object-contain"
-              />
+        <div className="invoice-sheet w-full max-w-[794px] bg-white border border-zinc-200/80 shadow-xs rounded-sm p-5 sm:p-8 text-zinc-900 print:border-none print:shadow-none print:p-0 print:rounded-none">
+          {/* Title bar */}
+          <div className="grid grid-cols-3 items-end mb-1.5">
+            <span />
+            <h1 className="text-center text-[13px] font-extrabold tracking-[0.25em] uppercase text-[var(--accent)] whitespace-nowrap">
+              {isCompleted ? "Advance Order Bill" : "Advance Receipt"}
+            </h1>
+            <span className="text-right text-[9px] font-bold uppercase tracking-wider text-zinc-500">
+              Original for Recipient
+            </span>
+          </div>
+
+          <div className="border border-zinc-400 text-[11px] leading-snug">
+            {/* Shop + receipt details */}
+            <div className="grid grid-cols-1 sm:grid-cols-[1.35fr_1fr] border-b border-zinc-400">
+              <div className="flex items-start gap-3 p-3 border-b sm:border-b-0 sm:border-r border-zinc-400">
+                <img src={shopLogo} alt={shop.shop_name} className="w-16 h-16 shrink-0 object-contain" />
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-[15px] font-extrabold uppercase tracking-tight text-[var(--accent)]">{shop.shop_name}</p>
+                  {charges.gstAmount > 0 && shop.gstin && (
+                    <p className="font-bold">
+                      GSTIN: <span className="font-mono">{shop.gstin}</span>
+                    </p>
+                  )}
+                  {shop.address && (
+                    <p>
+                      <span className="font-semibold">Address:</span> {shop.address}
+                    </p>
+                  )}
+                  {shopPhone && (
+                    <p>
+                      <span className="font-semibold">Mobile:</span> {shopPhone}
+                    </p>
+                  )}
+                  {shop.email && (
+                    <p>
+                      <span className="font-semibold">Email:</span> {shop.email}
+                    </p>
+                  )}
+                  {instagramHandle && (
+                    <p>
+                      <span className="font-semibold">Instagram:</span> {instagramHandle}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 auto-rows-fr">
+                {[
+                  ["Deposit #", advance.id],
+                  ["Order Date", `${formattedDate}, ${formattedTime}`],
+                  ["Delivery Date", deliveryDate ?? "—"],
+                  ["Status", advance.status],
+                ].map(([label, value], i) => (
+                  <div
+                    key={label}
+                    className={`p-3 border-zinc-400 ${i % 2 === 0 ? "border-r" : ""} ${i < 2 ? "border-b" : ""}`}
+                  >
+                    <p className="font-semibold text-zinc-500">{label}:</p>
+                    <p className="font-bold break-all">{value}</p>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className="space-y-1">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--accent)]">
-                {shop.shop_name}
-              </h1>
-              {shop.address && (
-                <p className="text-xs text-zinc-500 leading-relaxed max-w-xs">
-                  {shop.address}
+
+            {/* Customer */}
+            <div className="p-3 border-b border-zinc-400 space-y-0.5">
+              <p className="font-bold">Customer Details:</p>
+              <p className="font-bold uppercase">
+                {advance.customer_name?.trim() ? advance.customer_name : "Counter Customer"}
+              </p>
+              {advance.customer_phone && <p>Mobile: +91 {advance.customer_phone}</p>}
+              {advance.customer_address && (
+                <p className="max-w-sm">
+                  <span className="font-semibold">Address:</span> {advance.customer_address}
                 </p>
               )}
-              <div className="text-xs text-zinc-600 pt-1">
-                {shopPhone && <p>Phone: {shopPhone}</p>}
+            </div>
+
+            {/* Items */}
+            <table className="w-full border-collapse text-[11px]">
+              <thead>
+                <tr className="bg-[var(--accent-wash)] text-[10px] font-bold">
+                  <th className="p-2 w-8 text-center border-b border-r border-zinc-400">#</th>
+                  <th className="p-2 text-left border-b border-r border-zinc-400">Item</th>
+                  <th className="p-2 w-24 text-right border-b border-r border-zinc-400">Rate / Item</th>
+                  <th className="p-2 w-14 text-center border-b border-r border-zinc-400">Qty</th>
+                  <th className="p-2 w-28 text-right border-b border-zinc-400">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="align-top">
+                {advance.items.map((item, index) => {
+                  const unit = Number(item.snapshot_price) || 0;
+                  return (
+                    <tr key={index}>
+                      <td className="p-2 text-center border-r border-zinc-300">{index + 1}</td>
+                      <td className="p-2 border-r border-zinc-300">
+                        <p className="font-bold uppercase">{item.snapshot_name}</p>
+                        {item.snapshot_desc && <p className="text-[10px] text-zinc-500">{item.snapshot_desc}</p>}
+                      </td>
+                      <td className="p-2 text-right font-mono border-r border-zinc-300">{fmt(unit)}</td>
+                      <td className="p-2 text-center border-r border-zinc-300">{item.quantity}</td>
+                      <td className="p-2 text-right font-mono font-bold">{fmt(unit * item.quantity)}</td>
+                    </tr>
+                  );
+                })}
+                {/* Filler keeps the column lines running down the page */}
+                <tr aria-hidden="true">
+                  {Array.from({ length: 5 }).map((_, i, arr) => (
+                    <td
+                      key={i}
+                      style={{ height: `${Math.max(40, 200 - advance.items.length * 36)}px` }}
+                      className={i < arr.length - 1 ? "border-r border-zinc-300" : ""}
+                    />
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+
+            {/* Count + totals */}
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_280px] border-t border-zinc-400">
+              <div className="p-2 sm:border-r border-zinc-400 font-semibold text-zinc-600">
+                Total Items / Qty : {advance.items.length} / {totalQty}
               </div>
-            </div>
-          </div>
-
-          <div className="sm:text-right space-y-1.5 shrink-0">
-            <div>
-              <span className="text-lg font-bold tracking-tight text-[var(--accent)] uppercase">
-                {isCompleted ? "Advance Order Bill" : "Advance Receipt"}
-              </span>
-              <p className="text-xs font-mono text-zinc-500">#{advance.id}</p>
-            </div>
-            <div className="text-xs text-zinc-600 space-y-0.5 pt-1">
-              <div>
-                <span className="text-zinc-400">Date: </span>
-                <span className="text-zinc-800 font-medium">{formattedDate}</span>
-              </div>
-              <div>
-                <span className="text-zinc-400">Status: </span>
-                <span className="text-zinc-800 font-medium uppercase">
-                  {advance.status}
-                </span>
-              </div>
-              {deliveryDate && (
-                <div>
-                  <span className="text-zinc-400">Delivery: </span>
-                  <span className="text-zinc-700">{deliveryDate}</span>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Billed To */}
-        <div className="py-5 border-b border-zinc-200 text-xs">
-          <div className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider mb-1">
-            Customer
-          </div>
-          <div className="text-sm font-semibold text-zinc-900">
-            {advance.customer_name?.trim() ? advance.customer_name : "Counter Customer"}
-          </div>
-          {advance.customer_phone && (
-            <div className="text-xs text-zinc-600 font-mono mt-0.5">
-              +91 {advance.customer_phone}
-            </div>
-          )}
-          {advance.customer_address && (
-            <div className="text-xs text-zinc-600 mt-0.5 max-w-[260px]">
-              {advance.customer_address}
-            </div>
-          )}
-        </div>
-
-        {/* Items */}
-        <div className="py-4">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="border-b border-zinc-200 text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-                <th className="pb-3 w-8 text-center">#</th>
-                <th className="pb-3">Item Description</th>
-                <th className="pb-3 text-center w-12">Qty</th>
-                <th className="pb-3 text-right w-24">Rate (₹)</th>
-                <th className="pb-3 text-right w-28">Amount (₹)</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100">
-              {advance.items.map((item, index) => {
-                const unitPrice = Number(item.snapshot_price) || 0;
-                const itemTotal = unitPrice * item.quantity;
-                return (
-                  <tr key={index}>
-                    <td className="py-3 text-center text-zinc-400 font-mono">
-                      {index + 1}
-                    </td>
-                    <td className="py-3">
-                      <div className="font-medium text-zinc-900">
-                        {item.snapshot_name}
-                      </div>
-                      {item.snapshot_desc && (
-                        <div className="text-[10px] text-zinc-500">
-                          {item.snapshot_desc}
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-3 text-center text-zinc-800 font-medium">
-                      {item.quantity}
-                    </td>
-                    <td className="py-3 text-right font-mono text-zinc-600">
-                      {fmt(unitPrice)}
-                    </td>
-                    <td className="py-3 text-right font-mono font-semibold text-zinc-900">
-                      {fmt(itemTotal)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Totals */}
-        <div className="border-t border-zinc-200 pt-4 flex flex-col sm:flex-row justify-between items-start gap-8 text-xs">
-          <div className="space-y-4 max-w-sm">
-            <div className="text-[11px] text-zinc-500 leading-relaxed">
-              <p className="font-medium text-zinc-700 mb-0.5">Please note:</p>
-              {isCompleted ? (
-                <>
-                  <p>• This advance order has been delivered and paid in full.</p>
-                  {finalOrder && (
-                    <p>• Final invoice: #{finalOrder.id}</p>
-                  )}
-                </>
-              ) : (
-                <>
-                  <p>• This is an advance-order deposit receipt, not a final tax invoice.</p>
-                  <p>• The balance is payable on or before delivery/collection.</p>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="w-full sm:w-64 space-y-2 text-xs">
-            {(charges.discountAmount > 0 || charges.gstAmount > 0 || charges.deliveryFee > 0) && (
-              <>
-                <div className="flex justify-between text-zinc-600">
-                  <span>Subtotal</span>
-                  <span className="font-mono text-zinc-900">₹{fmt(charges.subtotal)}</span>
-                </div>
+              <div className="p-2 space-y-1">
+                <div className="flex justify-between"><span>Sub Total</span><span className="font-mono">₹{fmt(charges.subtotal)}</span></div>
                 {charges.discountAmount > 0 && (
-                  <div className="flex justify-between text-zinc-600">
-                    <span>
-                      Discount{charges.discountType === "PERCENT" ? ` (${charges.discountValue}%)` : ""}
-                    </span>
-                    <span className="font-mono text-zinc-900">− ₹{fmt(charges.discountAmount)}</span>
+                  <div className="flex justify-between">
+                    <span>Discount{charges.discountType === "PERCENT" ? ` (${charges.discountValue}%)` : ""}</span>
+                    <span className="font-mono">− ₹{fmt(charges.discountAmount)}</span>
                   </div>
                 )}
                 {charges.gstAmount > 0 && (
-                  <div className="flex justify-between text-zinc-600">
-                    <span>GST ({charges.gstPercentage}%)</span>
-                    <span className="font-mono text-zinc-900">+ ₹{fmt(charges.gstAmount)}</span>
-                  </div>
+                  <>
+                    <div className="flex justify-between"><span>CGST {halfGstRate}%</span><span className="font-mono">₹{fmt(halfGstAmount)}</span></div>
+                    <div className="flex justify-between"><span>SGST {halfGstRate}%</span><span className="font-mono">₹{fmt(charges.gstAmount - halfGstAmount)}</span></div>
+                  </>
                 )}
                 {charges.deliveryFee > 0 && (
-                  <div className="flex justify-between text-zinc-600">
-                    <span>Delivery Fee</span>
-                    <span className="font-mono text-zinc-900">+ ₹{fmt(charges.deliveryFee)}</span>
+                  <div className="flex justify-between"><span>Delivery Charges</span><span className="font-mono">₹{fmt(charges.deliveryFee)}</span></div>
+                )}
+                <div className="flex justify-between font-bold pt-1 border-t border-zinc-300"><span>Order Total</span><span className="font-mono">₹{fmt(totalNum)}</span></div>
+                {isCompleted && balanceDiscountNum > 0 && (
+                  <div className="flex justify-between"><span>Discount at Delivery</span><span className="font-mono">− ₹{fmt(balanceDiscountNum)}</span></div>
+                )}
+                <div className="flex justify-between text-emerald-700"><span>Advance Paid ({depositLabel})</span><span className="font-mono">₹{fmt(depositNum)}</span></div>
+                {isCompleted && (
+                  <div className="flex justify-between text-emerald-700"><span>Balance Paid ({balancePaidLabel})</span><span className="font-mono">₹{fmt(balancePaidNum)}</span></div>
+                )}
+                <div className="flex justify-between items-baseline pt-1.5 mt-1 border-t border-zinc-400">
+                  <span className="text-[14px] font-extrabold">{dueLabel}</span>
+                  <span className="font-mono text-[18px] font-extrabold text-[var(--accent)]">₹{fmt(dueNum)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-2 py-1.5 border-t border-zinc-400">
+              <span className="text-zinc-600">Order total (in words): </span>
+              <span className="font-semibold">INR {numberToWords(totalNum)}.</span>
+            </div>
+            <div className="flex justify-end border-t border-zinc-400">
+              <div className="w-full sm:w-[280px] flex justify-between px-2 py-1.5 font-bold sm:border-l border-zinc-400">
+                <span>{isCompleted ? "Balance Due:" : "Balance Payable:"}</span>
+                <span className="font-mono">₹{fmt(isCompleted ? 0 : balanceNum)}</span>
+              </div>
+            </div>
+
+            {/* Bank / notes + signatory */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 border-t border-zinc-400">
+              <div className="p-3 sm:border-r border-zinc-400 space-y-3">
+                {hasBank && (
+                  <div>
+                    <p className="font-bold mb-1">Bank Details:</p>
+                    <div className="grid grid-cols-[90px_1fr] gap-x-2 gap-y-0.5">
+                      {shop.bank_name && (<><span className="text-zinc-600">Bank:</span><span className="font-semibold">{shop.bank_name}</span></>)}
+                      {shop.bank_account && (<><span className="text-zinc-600">Account #:</span><span className="font-semibold font-mono">{shop.bank_account}</span></>)}
+                      {shop.bank_ifsc && (<><span className="text-zinc-600">IFSC Code:</span><span className="font-semibold font-mono">{shop.bank_ifsc}</span></>)}
+                      {shop.bank_branch && (<><span className="text-zinc-600">Branch:</span><span className="font-semibold">{shop.bank_branch}</span></>)}
+                    </div>
                   </div>
                 )}
-              </>
-            )}
-            <div className="flex justify-between text-zinc-600 font-semibold">
-              <span>Order Total</span>
-              <span className="font-mono text-zinc-900">₹{fmt(totalNum)}</span>
+                <div>
+                  <p className="font-bold mb-1">Please Note:</p>
+                  <ul className="list-disc pl-4 space-y-0.5 text-zinc-700">
+                    {isCompleted ? (
+                      <>
+                        <li>This advance order has been delivered and paid in full.</li>
+                        {finalOrder && <li>Final invoice: #{finalOrder.id}</li>}
+                      </>
+                    ) : (
+                      <>
+                        <li>This is an advance deposit receipt, not a tax invoice.</li>
+                        <li>The balance is payable on or before delivery / collection.</li>
+                      </>
+                    )}
+                  </ul>
+                  {advance.notes && (
+                    <p className="mt-1.5">
+                      <span className="font-semibold">Notes:</span> {advance.notes}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="p-3 flex flex-col justify-between min-h-[110px] border-t sm:border-t-0 border-zinc-400">
+                <p className="text-right text-[10px] text-zinc-600">For {shop.shop_name.toUpperCase()}</p>
+                <p className="text-right text-[10px] text-zinc-600 pt-10">Authorised Signatory</p>
+              </div>
             </div>
-            {isCompleted ? (
-              <>
-                {balanceDiscountNum > 0 && (
-                  <div className="flex justify-between text-zinc-600">
-                    <span>Discount at Delivery</span>
-                    <span className="font-mono text-zinc-900">− ₹{fmt(balanceDiscountNum)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-zinc-600">
-                  <span>Advance Paid ({depositLabel})</span>
-                  <span className="font-mono text-zinc-900">₹{fmt(depositNum)}</span>
-                </div>
-                <div className="flex justify-between text-zinc-600">
-                  <span>Balance Paid ({balancePaidLabel})</span>
-                  <span className="font-mono text-zinc-900">₹{fmt(balancePaidNum)}</span>
-                </div>
-                <div className="border-t-2 border-[var(--accent)] pt-2.5 mt-2 flex justify-between items-baseline">
-                  <span className="text-sm font-bold text-[var(--accent)] uppercase">
-                    Total Paid
-                  </span>
-                  <span className="font-mono text-lg font-bold text-[var(--accent)]">
-                    ₹{fmt(depositNum + balancePaidNum)}
-                  </span>
-                </div>
-                <div className="flex justify-between text-zinc-600">
-                  <span>Balance Due</span>
-                  <span className="font-mono text-zinc-900">₹{fmt(0)}</span>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="flex justify-between text-zinc-600">
-                  <span>Deposit Paid ({depositLabel})</span>
-                  <span className="font-mono text-zinc-900">− ₹{fmt(depositNum)}</span>
-                </div>
-                <div className="border-t-2 border-[var(--accent)] pt-2.5 mt-2 flex justify-between items-baseline">
-                  <span className="text-sm font-bold text-[var(--accent)] uppercase">
-                    Balance Due
-                  </span>
-                  <span className="font-mono text-lg font-bold text-[var(--accent)]">
-                    ₹{fmt(balanceNum)}
-                  </span>
-                </div>
-              </>
+
+            {/* Terms */}
+            {terms.length > 0 && (
+              <div className="p-3 border-t border-zinc-400">
+                <p className="font-bold mb-1">Terms and Conditions:</p>
+                <p className="mb-1 text-zinc-700">Thanks for doing business with us!</p>
+                <ol className="list-decimal pl-4 space-y-0.5 text-zinc-700">
+                  {terms.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ol>
+              </div>
             )}
           </div>
-        </div>
 
-        {advance.notes && (
-          <div className="mt-6 text-xs text-zinc-600">
-            <span className="font-semibold text-zinc-700">Notes: </span>
-            {advance.notes}
-          </div>
-        )}
-
-        <div className="mt-12 pt-6 border-t border-[var(--accent)]/30 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-6 text-xs">
-          <div className="text-[11px] text-zinc-400">
-            Thank you for your visit! • {shop.shop_name} POS
-          </div>
-          <div className="sm:text-right space-y-1 self-end">
-            <div className="border-b border-zinc-300 w-36 mb-1 ml-auto"></div>
-            <div className="font-semibold text-zinc-800 text-xs">
-              Authorised Signatory
-            </div>
-            <div className="text-[10px] text-zinc-400">For {shop.shop_name}</div>
+          <div className="mt-1.5 flex justify-between gap-4 text-[9px] text-zinc-500">
+            <span>Page 1 / 1 • This is a computer generated document.</span>
+            <span className="font-semibold">{shop.shop_name}</span>
           </div>
         </div>
-      </div>
       )}
     </div>
   );

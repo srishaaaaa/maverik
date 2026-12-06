@@ -133,7 +133,7 @@ export default async function AdvanceReceiptPage({
                   ? "A5 portrait"
                   : "A4 portrait"
             };
-            margin: ${paper === "thermal" ? "3mm" : size === "a5" ? "10mm" : "12mm 10mm"};
+            margin: ${paper === "thermal" ? "3mm" : "0"};
           }
           html, body {
             background: #ffffff !important;
@@ -151,6 +151,22 @@ export default async function AdvanceReceiptPage({
             width: 100% !important;
             padding: 0 !important;
           }
+          /* A4 / A5: the page margin is 0 and the sheet pads itself, so the
+             print dialog's margin setting can never push content off the paper. */
+          .a4-sheet {
+            padding: ${size === "a5" ? "8mm" : "12mm"} !important;
+            min-height: ${size === "a5" ? "208mm" : "296mm"};
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            break-inside: avoid;
+          }
+          .a4-box { flex: 1; display: flex; flex-direction: column; }
+          .a4-items { flex: 1; display: flex; flex-direction: column; }
+          .a4-items table { flex: 1 1 auto; }
+          .a4-filler { height: 100%; }
+          .a4-filler td { height: auto !important; }
+          .a4-box, .a4-box table { break-inside: avoid; }
         }
       `}</style>
 
@@ -322,7 +338,7 @@ export default async function AdvanceReceiptPage({
           </div>
         </div>
       ) : (
-        <div className="invoice-sheet w-full max-w-[794px] bg-white border border-zinc-200/80 shadow-xs rounded-sm p-5 sm:p-8 text-zinc-900 print:border-none print:shadow-none print:p-0 print:rounded-none">
+        <div className="invoice-sheet a4-sheet w-full max-w-[794px] bg-white border border-zinc-200/80 shadow-xs rounded-sm p-5 sm:p-8 text-zinc-900 print:border-none print:shadow-none print:p-0 print:rounded-none">
           {/* Title bar */}
           <div className="grid grid-cols-3 items-end mb-1.5">
             <span />
@@ -334,7 +350,7 @@ export default async function AdvanceReceiptPage({
             </span>
           </div>
 
-          <div className="border border-zinc-400 text-[11px] leading-snug">
+          <div className="a4-box border border-zinc-400 text-[11px] leading-snug">
             {/* Shop + receipt details */}
             <div className="grid grid-cols-1 sm:grid-cols-[1.35fr_1fr] border-b border-zinc-400">
               <div className="flex items-start gap-3 p-3 border-b sm:border-b-0 sm:border-r border-zinc-400">
@@ -401,6 +417,7 @@ export default async function AdvanceReceiptPage({
             </div>
 
             {/* Items */}
+            <div className="a4-items">
             <table className="w-full border-collapse text-[11px]">
               <thead>
                 <tr className="bg-[var(--accent-wash)] text-[10px] font-bold">
@@ -428,7 +445,7 @@ export default async function AdvanceReceiptPage({
                   );
                 })}
                 {/* Filler keeps the column lines running down the page */}
-                <tr aria-hidden="true">
+                <tr aria-hidden="true" className="a4-filler">
                   {Array.from({ length: 5 }).map((_, i, arr) => (
                     <td
                       key={i}
@@ -439,6 +456,7 @@ export default async function AdvanceReceiptPage({
                 </tr>
               </tbody>
             </table>
+            </div>
 
             {/* Count + totals */}
             <div className="grid grid-cols-1 sm:grid-cols-[1fr_280px] border-t border-zinc-400">

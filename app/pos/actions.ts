@@ -2,6 +2,7 @@
 
 import { dbStore } from "@/lib/dbStore";
 import { Product, OrderWithRelations, CartItem, Expense, PaymentMode, AdvanceOrderWithRelations, AdvanceOrderStatus, ShopSettings, ExpenseCategory } from "@/lib/types";
+import { normalizeGstin, normalizeHsn } from "@/lib/gst";
 import { getShopSettings, saveShopSettings, normalizeHex, DEFAULT_ACCENT, instagramUrl } from "@/lib/shopSettings";
 import {
   currentStaffAccess,
@@ -370,8 +371,8 @@ export async function updateShopSettings(data: ShopSettings): Promise<ShopSettin
     instagram_url: instagramUrl(data.instagram_url),
     business_hours: data.business_hours.trim(),
     services: data.services.trim(),
-    gstin: data.gstin.trim(),
-    hsn_code: (data.hsn_code || "").trim().slice(0, 20),
+    gstin: normalizeGstin(data.gstin),
+    hsn_code: normalizeHsn(data.hsn_code).slice(0, 8),
     bank_name: (data.bank_name || "").trim().slice(0, 80),
     bank_account: (data.bank_account || "").trim().slice(0, 40),
     bank_ifsc: (data.bank_ifsc || "").trim().toUpperCase().slice(0, 20),

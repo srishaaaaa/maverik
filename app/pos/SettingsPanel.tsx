@@ -28,6 +28,7 @@ import {
   FileText,
 } from "lucide-react";
 import type { ShopSettings } from "@/lib/types";
+import { GSTIN_RE, HSN_RE, normalizeGstin, normalizeHsn } from "@/lib/gst";
 import {
   updateShopSettings,
   changePasscode,
@@ -355,6 +356,16 @@ export default function SettingsPanel({
       setStatus({ tone: "err", text: "Shop name is required." });
       return;
     }
+    const gstin = normalizeGstin(form.gstin);
+    if (gstin && !GSTIN_RE.test(gstin)) {
+      setStatus({ tone: "err", text: "GSTIN must be 15 characters, e.g. 33ABCDE1234F1Z5." });
+      return;
+    }
+    const hsn = normalizeHsn(form.hsn_code);
+    if (hsn && !HSN_RE.test(hsn)) {
+      setStatus({ tone: "err", text: "HSN / SAC must be 4, 6 or 8 digits." });
+      return;
+    }
     const gstPct = Number(gstDraft);
     if (!gstDraft.trim() || !(gstPct > 0 && gstPct <= 100)) {
       setStatus({ tone: "err", text: "Default GST % must be between 0 and 100." });
@@ -363,7 +374,7 @@ export default function SettingsPanel({
     setIsSaving(true);
     setStatus(null);
     try {
-      const saved = await updateShopSettings({ ...form, default_gst_pct: gstPct });
+      const saved = await updateShopSettings({ ...form, gstin, hsn_code: hsn, default_gst_pct: gstPct });
       setForm(saved);
       setGstDraft(String(saved.default_gst_pct));
       onSaved(saved);

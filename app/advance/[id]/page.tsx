@@ -341,9 +341,9 @@ export default async function AdvanceReceiptPage({
                 <img src={shopLogo} alt={shop.shop_name} className="w-16 h-16 shrink-0 object-contain" />
                 <div className="space-y-0.5 min-w-0">
                   <p className="text-[15px] font-extrabold uppercase tracking-tight text-[var(--accent)]">{shop.shop_name}</p>
-                  {charges.gstAmount > 0 && shop.gstin && (
+                  {charges.gstAmount > 0 && (
                     <p className="font-bold">
-                      GSTIN: <span className="font-mono">{shop.gstin}</span>
+                      GSTIN: <span className="font-mono">{shop.gstin || "—"}</span>
                     </p>
                   )}
                   {shop.address && (

@@ -127,7 +127,7 @@ export default async function InvoicePage({
     return { item, unit, qty, gross, taxable, tax, amount: order.is_gst ? taxable + tax : gross };
   });
   const totalQty = lines.reduce((s, l) => s + l.qty, 0);
-  const showHsn = order.is_gst && !!shop.hsn_code;
+  const showHsn = order.is_gst; // GST invoices always carry the HSN/SAC column
   const hasBank = !!(shop.bank_name || shop.bank_account || shop.bank_ifsc || shop.bank_branch);
   const terms = (shop.invoice_terms || "")
     .split("\n")
@@ -254,6 +254,9 @@ export default async function InvoicePage({
                   <tr key={i} className="border-b border-dashed border-black/15">
                     <td className="py-1.5 pr-1">
                       <div className="font-semibold">{item.snapshot_name}</div>
+                      {order.is_gst && shop.hsn_code && (
+                        <div className="text-[9px]">HSN/SAC: {shop.hsn_code}</div>
+                      )}
                       {(() => {
                         const offer = offerFor(item);
                         return offer ? (
@@ -359,9 +362,9 @@ export default async function InvoicePage({
                 <img src={shopLogo} alt={shop.shop_name} className="w-16 h-16 shrink-0 object-contain" />
                 <div className="space-y-0.5 min-w-0">
                   <p className="text-[15px] font-extrabold uppercase tracking-tight text-[var(--accent)]">{shop.shop_name}</p>
-                  {order.is_gst && shop.gstin && (
+                  {order.is_gst && (
                     <p className="font-bold">
-                      GSTIN: <span className="font-mono">{shop.gstin}</span>
+                      GSTIN: <span className="font-mono">{shop.gstin || "—"}</span>
                     </p>
                   )}
                   {shop.address && (
@@ -450,7 +453,7 @@ export default async function InvoicePage({
                           </p>
                         )}
                       </td>
-                      {showHsn && <td className="p-2 text-center font-mono border-r border-zinc-300">{shop.hsn_code}</td>}
+                      {showHsn && <td className="p-2 text-center font-mono border-r border-zinc-300">{shop.hsn_code || "—"}</td>}
                       <td className="p-2 text-right font-mono border-r border-zinc-300">{inr(unit)}</td>
                       <td className="p-2 text-center border-r border-zinc-300">{qty}</td>
                       {order.is_gst && (

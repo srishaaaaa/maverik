@@ -145,6 +145,7 @@ function TextAreaField({
   placeholder,
   icon,
   className = "",
+  rows = 2,
 }: {
   id: string;
   label: string;
@@ -153,6 +154,7 @@ function TextAreaField({
   placeholder?: string;
   icon?: React.ReactNode;
   className?: string;
+  rows?: number;
 }) {
   return (
     <div className={className}>
@@ -167,11 +169,11 @@ function TextAreaField({
         )}
         <textarea
           id={id}
-          rows={2}
+          rows={rows}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className={`${inputCls} ${icon ? "pl-9" : ""} resize-none`}
+          className={`${inputCls} ${icon ? "pl-9" : ""} block resize-none ${rows === 1 ? "[field-sizing:content]" : ""}`}
         />
       </div>
     </div>
@@ -209,7 +211,8 @@ function ThemePicker({
   };
 
   return (
-    <div>
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-center">
+      <div>
       <div className="flex flex-wrap gap-2 mb-3">
         {ACCENT_PRESETS.map((preset) => {
           const active = normalizeHex(preset) === current;
@@ -262,10 +265,12 @@ function ThemePicker({
         </button>
       </div>
 
+      </div>
+
       {/* Live preview card */}
       <div
         style={previewVars}
-        className="mt-4 rounded-xl overflow-hidden border border-[#000000]/10"
+        className="rounded-xl overflow-hidden border border-[#000000]/10"
       >
         <div className="p-4 text-center" style={{ backgroundColor: current, color: isLightColor(current) ? "#1C1917" : "#FFFFFF" }}>
           <p className="text-sm font-black uppercase tracking-tight">Card Preview</p>
@@ -477,6 +482,7 @@ export default function SettingsPanel({
             />
             <TextAreaField
               id="set-address"
+              rows={1}
               label="Shop Address"
               icon={<MapPin className="w-3.5 h-3.5" />}
               value={form.address}
@@ -510,6 +516,7 @@ export default function SettingsPanel({
             />
             <TextAreaField
               id="set-services"
+              rows={1}
               label="Catalogue Headline / Services"
               icon={<Printer className="w-3.5 h-3.5" />}
               value={form.services}
@@ -602,12 +609,14 @@ export default function SettingsPanel({
               placeholder="Optional"
               onChange={(v) => setField("bank_branch", v)}
             />
-            <div className="sm:col-span-2 xl:col-span-4 border border-[#000000]/10 rounded-xl p-3.5 grid grid-cols-1 lg:grid-cols-2 gap-3 items-center">
+            <div className="sm:col-span-2 xl:col-span-4 border border-[#000000]/10 rounded-xl p-3.5 grid grid-cols-1 lg:grid-cols-2 gap-3 items-end">
               <p className={`${labelCls} lg:col-span-2`}>Invoice Fields</p>
-              <label className="flex items-start gap-2.5 cursor-pointer">
+              <div>
+                <p className="text-xs font-semibold text-[#000000]">Customer details on bills</p>
+              <label className="mt-1.5 flex items-center gap-2.5 cursor-pointer min-h-[38px]">
                 <input
                   type="checkbox"
-                  className="mt-0.5 w-4 h-4 accent-[var(--accent)] cursor-pointer"
+                  className="w-4 h-4 shrink-0 accent-[var(--accent)] cursor-pointer"
                   checked={form.collect_customer_gstin}
                   onChange={(e) => setField("collect_customer_gstin", e.target.checked)}
                 />
@@ -615,6 +624,7 @@ export default function SettingsPanel({
                   Ask for the customer&apos;s business name and GSTIN (PAN is filled from it) on GST bills
                 </span>
               </label>
+              </div>
               <label className="block text-xs font-semibold text-[#000000]">
                 Bank details printed on invoices
                 <select
@@ -642,7 +652,8 @@ export default function SettingsPanel({
           </div>
 
           {/* Logo uploader */}
-          <div className="mt-6 pt-5 border-t border-[#000000]/10">
+          <div className="mt-6 pt-5 border-t border-[#000000]/10 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div>
             <p className={`${labelCls} flex items-center gap-1.5`}>
               <ImageIcon className="w-3.5 h-3.5" /> Shop Logo
             </p>
@@ -689,7 +700,7 @@ export default function SettingsPanel({
           </div>
 
           {/* Save */}
-          <div className="mt-6 pt-5 border-t border-[#000000]/10 flex flex-wrap items-center gap-3">
+          <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
             <button
               type="button"
               onClick={handleSave}
@@ -717,6 +728,7 @@ export default function SettingsPanel({
                 {status.text}
               </span>
             )}
+          </div>
           </div>
         </div>
 
@@ -931,7 +943,8 @@ function StaffAccessSettings() {
         </p>
       ) : (
         <>
-          <div className="max-w-sm mb-5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-end mb-5">
+          <div>
             <PasscodeField
               id="access-admin-code"
               label="Admin Passcode (needed to add staff and set passcodes)"
@@ -945,7 +958,7 @@ function StaffAccessSettings() {
             />
           </div>
 
-          <form onSubmit={addStaff} className="flex flex-wrap items-center gap-2 mb-5">
+          <form onSubmit={addStaff} className="flex flex-wrap items-center gap-2">
             <input
               type="text"
               aria-label="New staff member name"
@@ -956,7 +969,7 @@ function StaffAccessSettings() {
                 setNewStaffName(e.target.value);
                 setStaffMessage(null);
               }}
-              className={`${inputCls} max-w-[240px] py-2`}
+              className={`${inputCls} flex-1 min-w-[180px]`}
             />
             <button
               type="submit"
@@ -972,6 +985,7 @@ function StaffAccessSettings() {
               </span>
             )}
           </form>
+          </div>
 
           <div className="divide-y divide-[#000000]/10 border-y border-[#000000]/10">
             <div className="py-4">
@@ -1273,6 +1287,10 @@ function PasscodeSettings() {
         passcode. People already signed in stay signed in.
       </p>
 
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
+      <div>
+        <p className="text-[11px] font-black uppercase tracking-wider text-[#000000]">Verify It&apos;s You</p>
+        <p className="text-[10px] text-[#000000]/50 font-semibold mb-3">Needed for either change.</p>
       <PasscodeField
         id="pass-current"
         label="Current Admin Passcode"
@@ -1284,6 +1302,7 @@ function PasscodeSettings() {
         show={show}
         autoComplete="current-password"
       />
+      </div>
 
       {(
         [
@@ -1295,7 +1314,7 @@ function PasscodeSettings() {
           },
         ] as const
       ).map(({ role, title, hint }) => (
-        <div key={role} className="mt-5 pt-5 border-t border-[#000000]/10">
+        <div key={role} className="pt-5 xl:pt-0 border-t xl:border-t-0 xl:border-l xl:pl-6 border-[#000000]/10">
           <p className="text-[11px] font-black uppercase tracking-wider text-[#000000]">
             New {title}
           </p>
@@ -1350,6 +1369,7 @@ function PasscodeSettings() {
           </div>
         </div>
       ))}
+      </div>
     </div>
   );
 }

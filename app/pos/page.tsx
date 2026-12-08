@@ -89,7 +89,7 @@ import { GSTIN_RE, normalizeGstin } from "@/lib/gst";
 import SettingsPanel from "./SettingsPanel";
 import CustomerSuggestInput from "./CustomerSuggestInput";
 import { istDate } from "@/lib/dates";
-import type { SavedCustomer } from "@/lib/types";
+import type { SavedCustomer, PrevBalance } from "@/lib/types";
 import { advanceCharges } from "@/lib/advanceCharges";
 
 // Display face for the sign-in screen.
@@ -216,7 +216,11 @@ type CompletedOrder = {
   date: string;
   createdAt: string;
   status: "Completed" | "Pending";
+  prevBalance?: PrevBalance[];
 };
+
+const prevBalanceTotal = (list?: PrevBalance[]) =>
+  (list || []).reduce((acc, d) => acc + Number(d.amount), 0);
 
 /** Matches the item's name or description. */
 const catalogMatches = (item: CatalogItem, query: string): boolean => {
@@ -627,6 +631,7 @@ export default function POSBilling() {
             date: o.bill_date,
             createdAt: o.created_at,
             status: o.status === "COMPLETED" ? "Completed" : "Pending",
+            prevBalance: o.prev_balance || [],
           };
         }),
       );
@@ -876,6 +881,23 @@ export default function POSBilling() {
   const gstAmount =
     applyGST && gstPercentage > 0 ? taxableValue * (gstPercentage / 100) : 0;
   const grandTotal = taxableValue + gstAmount + deliveryFee;
+
+  // Unpaid balance on this mobile number's open advance orders. It is collected
+  // with this bill unless unticked.
+  const [skippedDues, setSkippedDues] = useState<string[]>([]);
+  const customerDues =
+    customerPhone.length === 10
+      ? advanceOrders
+          .filter((a) => (a.status === "PENDING" || a.status === "READY") && a.customer_phone === customerPhone)
+          .map((a) => ({
+            id: a.id,
+            amount: Math.round((Number(a.total_amount) - Number(a.deposit_amount)) * 100) / 100,
+          }))
+          .filter((d) => d.amount > 0)
+      : [];
+  const includedDues = customerDues.filter((d) => !skippedDues.includes(d.id));
+  const duesTotal = includedDues.reduce((acc, d) => acc + d.amount, 0);
+  const totalPayable = grandTotal + duesTotal;
 
   // GST % to pre-fill when a GST invoice is switched on (still editable).
   const suggestGstRate = (): number => gstPercentage || defaultGstPct;
@@ -1300,7 +1322,40 @@ export default function POSBilling() {
       receivedAmount = splitCashVal + splitGpayVal + splitCardVal;
     } else if (paymentMode === "GPAY" || paymentMode === "CARD") {
       // QR and card are exact digital transfers — no change to return.
-      receivedAmount = cashReceived > 0 ? cashReceived : localGrandTotal;
+      receivedAmount = cashReceived > 0 ? cashReceived : localGrandTotal + duesTotal;
+    }
+
+    // Money received covers any older balance first; the rest is for this bill.
+    const settle: { advanceOrderId: string; paymentMode: OrderPaymentMode }[] = [];
+    if (includedDues.length > 0) {
+      if (paymentMode === "CASH" && receivedAmount <= 0) receivedAmount = localGrandTotal + duesTotal;
+      if (receivedAmount < duesTotal - 0.009) {
+        alert(
+          `The amount received is less than the previous balance of ₹${duesTotal.toLocaleString("en-IN")}. Collect it, or untick the balance.`,
+        );
+        return null;
+      }
+      const parts = { CASH: splitCashVal, GPAY: splitGpayVal, CARD: splitCardVal };
+      for (const due of includedDues) {
+        if (paymentMode !== "SPLIT") {
+          settle.push({ advanceOrderId: due.id, paymentMode });
+          continue;
+        }
+        // Each older balance is recorded under one method.
+        const method = SPLIT_METHODS.find((m) => parts[m] >= due.amount - 0.009);
+        if (!method) {
+          alert(
+            `For a split payment, one method must cover the previous balance of ₹${due.amount.toLocaleString("en-IN")} (${due.id}).`,
+          );
+          return null;
+        }
+        parts[method] = Math.max(0, Math.round((parts[method] - due.amount) * 100) / 100);
+        settle.push({ advanceOrderId: due.id, paymentMode: method });
+      }
+      splitCashVal = parts.CASH;
+      splitGpayVal = parts.GPAY;
+      splitCardVal = parts.CARD;
+      receivedAmount = Math.max(0, Math.round((receivedAmount - duesTotal) * 100) / 100);
     }
 
     if (applyGST && askGstin && customerGstin && !GSTIN_RE.test(customerGstin)) {
@@ -1311,7 +1366,8 @@ export default function POSBilling() {
     setIsSubmittingOrder(true);
 
     try {
-      const { orderId: newOrderId } = await submitOrder({
+      const { orderId: newOrderId, prevBalance, failed } = await submitOrder({
+        settle,
         orderId: `INV-${new Date().getFullYear()}-${Math.random().toString(36).substr(2, 5).toUpperCase()}`,
         customerName: customerName || "Guest",
         customerPhone: customerPhone,
@@ -1378,6 +1434,7 @@ export default function POSBilling() {
         date: orderTimestamp,
         createdAt: new Date().toISOString(),
         status: "Completed",
+        prevBalance,
       };
 
       // Instantly update orders history and open the completed receipt banner
@@ -1403,7 +1460,14 @@ export default function POSBilling() {
       setPaymentMode("CASH");
       setApplyGST(false);
       setGstPercentage(defaultGstPct);
+      setSkippedDues([]);
 
+      if (settle.length > 0) fetchData();
+      if (failed.length > 0) {
+        alert(
+          `The bill is saved, but the balance for ${failed.join(", ")} was not recorded. Collect it from Advance Orders.`,
+        );
+      }
       return mappedOrder;
     } catch (err: any) {
       console.error("Failed to complete sale:", err);
@@ -1498,6 +1562,13 @@ export default function POSBilling() {
     }
 
     message += `\n${moneyEmoji} *Total Amount: ₹${order.grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}*\n`;
+    if (order.prevBalance?.length) {
+      const money = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2 });
+      for (const d of order.prevBalance) {
+        message += `Previous balance (${d.advanceId}): ₹${money(d.amount)}\n`;
+      }
+      message += `*Total Collected: ₹${money(order.grandTotal + prevBalanceTotal(order.prevBalance))}*\n`;
+    }
     message += `Payment: ${paymentSummary(order)}\n\n`;
     message += `${receiptEmoji} View and download your detailed digital receipt here:\n${invoiceUrl}`;
     const encodedMessage = encodeURIComponent(message);
@@ -2935,11 +3006,20 @@ export default function POSBilling() {
                   <span className="text-sm font-black text-black">
                     ₹
                     {(
-                      completedBillData.cashReceived ||
-                      completedBillData.grandTotal
+                      (completedBillData.cashReceived || completedBillData.grandTotal) +
+                      prevBalanceTotal(completedBillData.prevBalance)
                     ).toLocaleString(undefined, { minimumFractionDigits: 2 })}
                   </span>
                 </div>
+
+                {completedBillData.prevBalance?.map((d) => (
+                  <div key={d.advanceId} className="flex justify-between items-center text-xs">
+                    <span className="font-semibold text-gray-600">Includes previous balance ({d.advanceId})</span>
+                    <span className="font-black text-black">
+                      ₹{d.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                ))}
 
                 {/* Balance Returned Box — cash change only */}
                 {(completedBillData.paymentMode === "CASH" ||
@@ -3794,6 +3874,43 @@ export default function POSBilling() {
                         </span>
                       </div>
 
+                      {customerDues.length > 0 && (
+                        <div className="border border-[#F59E0B] bg-[#FEF3C7]/50 rounded-xl p-3 space-y-2">
+                          <span className="block text-[9px] font-bold text-[#B45309] uppercase tracking-wider">
+                            Previous Balance Due
+                          </span>
+                          {customerDues.map((d) => (
+                            <label key={d.id} className="flex items-center gap-2 text-xs font-bold text-[#000000] cursor-pointer">
+                              <input
+                                type="checkbox"
+                                className="w-3.5 h-3.5 accent-[var(--accent)]"
+                                checked={!skippedDues.includes(d.id)}
+                                onChange={(e) =>
+                                  setSkippedDues((prev) =>
+                                    e.target.checked ? prev.filter((x) => x !== d.id) : [...prev, d.id],
+                                  )
+                                }
+                              />
+                              <span className="flex-1">{d.id}</span>
+                              <span>₹{d.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                            </label>
+                          ))}
+                          {duesTotal > 0 && (
+                            <>
+                              <div className="flex justify-between items-center pt-2 border-t border-[#F59E0B]/50 text-sm font-black text-[#000000] uppercase tracking-wider">
+                                <span>To Collect</span>
+                                <span className="text-xl text-[var(--accent)]">
+                                  ₹{totalPayable.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                                </span>
+                              </div>
+                              <p className="text-[10px] font-semibold text-[#92400E]">
+                                Complete Sale marks the ticked advance orders as Completed.
+                              </p>
+                            </>
+                          )}
+                        </div>
+                      )}
+
                       {/* Payment inputs — per selected method */}
                       {paymentMode === "SPLIT" ? (
                         (() => {
@@ -3869,7 +3986,7 @@ export default function POSBilling() {
                                         const others = splitMethods
                                           .filter((x) => x !== m && x !== target)
                                           .reduce((acc, x) => acc + (splitValues[x] || 0), 0);
-                                        const rest = Math.round((grandTotal - typed - others) * 100) / 100;
+                                        const rest = Math.round((totalPayable - typed - others) * 100) / 100;
                                         setSplitValue[target](Math.max(0, rest));
                                       }}
                                       placeholder="0.00"
@@ -3888,14 +4005,14 @@ export default function POSBilling() {
                                   })}
                                 </span>
                               </div>
-                              {splitTotal < grandTotal ? (
+                              {splitTotal < totalPayable ? (
                                 <div className="flex justify-between items-center text-xs">
                                   <span className="font-bold text-[#000000] uppercase tracking-[0.05em]">
                                     Balance Remaining
                                   </span>
                                   <span className="font-black text-sm text-[#DC2626]">
                                     ₹
-                                    {(grandTotal - splitTotal).toLocaleString(undefined, {
+                                    {(totalPayable - splitTotal).toLocaleString(undefined, {
                                       minimumFractionDigits: 2,
                                     })}
                                   </span>
@@ -3907,7 +4024,7 @@ export default function POSBilling() {
                                   </span>
                                   <span className="font-black text-sm text-[#00A86B]">
                                     ₹
-                                    {(splitTotal - grandTotal).toLocaleString(undefined, {
+                                    {(splitTotal - totalPayable).toLocaleString(undefined, {
                                       minimumFractionDigits: 2,
                                     })}
                                   </span>
@@ -3946,12 +4063,12 @@ export default function POSBilling() {
                             Change Return
                           </span>
                           <span
-                            className={`font-black text-sm ${cashReceived >= grandTotal ? "text-[#00A86B]" : "text-[#27272A]"}`}
+                            className={`font-black text-sm ${cashReceived >= totalPayable ? "text-[#00A86B]" : "text-[#27272A]"}`}
                           >
                             ₹
                             {Math.max(
                               0,
-                              cashReceived - grandTotal,
+                              cashReceived - totalPayable,
                             ).toLocaleString(undefined, {
                               minimumFractionDigits: 2,
                             })}

@@ -11,7 +11,7 @@ import { sql } from './db';
  * Adding a migration: append statements to `migrations()` and bump
  * SCHEMA_VERSION. Statements must stay idempotent (IF NOT EXISTS etc.).
  */
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 13;
 
 const migrations = () => [
   sql`
@@ -180,6 +180,9 @@ const migrations = () => [
     UPDATE advance_orders a SET bill_name = c.name, bill_address = c.address
     FROM customers c WHERE c.id = a.customer_id AND a.bill_name IS NULL
   `,
+
+  // v13: advance balances collected along with a bill.
+  sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS prev_balance JSONB`,
 
   sql`
     INSERT INTO app_meta (key, value) VALUES ('schema_version', ${String(SCHEMA_VERSION)})

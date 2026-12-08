@@ -1,7 +1,7 @@
 "use server";
 
 import { dbStore } from "@/lib/dbStore";
-import { Product, OrderWithRelations, CartItem, Expense, PaymentMode, AdvanceOrderWithRelations, AdvanceOrderStatus, ShopSettings, ExpenseCategory, BankDetails, SavedCustomer } from "@/lib/types";
+import { Product, OrderWithRelations, CartItem, Expense, PaymentMode, AdvanceOrderWithRelations, AdvanceOrderStatus, ShopSettings, ExpenseCategory, BankDetails, SavedCustomer, PrevBalance } from "@/lib/types";
 import { normalizeGstin, normalizeHsn } from "@/lib/gst";
 import { getShopSettings, saveShopSettings, normalizeHex, DEFAULT_ACCENT, instagramUrl } from "@/lib/shopSettings";
 import {
@@ -247,8 +247,10 @@ export async function submitOrder(payload: {
   splitGpay?: number;
   splitCard?: number;
   paymentMode: PaymentMode;
-}): Promise<{ orderId: string }> {
-  return await dbStore.submitOrder(payload);
+  settle?: { advanceOrderId: string; paymentMode: PaymentMode }[];
+}): Promise<{ orderId: string; prevBalance: PrevBalance[]; failed: string[] }> {
+  const { settle, ...order } = payload;
+  return await dbStore.submitSale(order, settle);
 }
 
 export async function removeOrder(id: string): Promise<void> {

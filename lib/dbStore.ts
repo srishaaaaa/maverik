@@ -15,6 +15,7 @@ import {
   ExpenseCategory,
   BankDetails,
   SavedCustomer,
+  PrevBalance,
 } from './types';
 import { advanceCharges } from './advanceCharges';
 import { istDate } from './dates';
@@ -46,6 +47,32 @@ async function ensureCustomerSchema(): Promise<void> {
 async function ensurePaymentSchema(): Promise<void> {
   return ensureSchema();
 }
+
+type OrderPayload = {
+  orderId: string;
+  customerName: string;
+  customerPhone: string;
+  customerAddress?: string | null;
+  customerGstin?: string | null;
+  customerBusiness?: string | null;
+  customerBank?: BankDetails | null;
+  source: 'ONLINE' | 'OFFLINE';
+  isGst: boolean;
+  billDate: string;
+  items: CartItem[];
+  discountType: 'PERCENT' | 'FIXED';
+  discountValue: number;
+  discountAmount: number;
+  gstPercentage: number;
+  gstAmount: number;
+  deliveryFee: number;
+  grandTotal: number;
+  cashReceived: number;
+  splitCash?: number;
+  splitGpay?: number;
+  splitCard?: number;
+  paymentMode: PaymentMode;
+};
 
 export const dbStore = {
   // CATALOGUE
@@ -255,31 +282,7 @@ export const dbStore = {
   },
 
   // ORDER SUBMISSION
-  async submitOrder(payload: {
-    orderId: string;
-    customerName: string;
-    customerPhone: string;
-    customerAddress?: string | null;
-    customerGstin?: string | null;
-    customerBusiness?: string | null;
-    customerBank?: BankDetails | null;
-    source: 'ONLINE' | 'OFFLINE';
-    isGst: boolean;
-    billDate: string;
-    items: CartItem[];
-    discountType: 'PERCENT' | 'FIXED';
-    discountValue: number;
-    discountAmount: number;
-    gstPercentage: number;
-    gstAmount: number;
-    deliveryFee: number;
-    grandTotal: number;
-    cashReceived: number;
-    splitCash?: number;
-    splitGpay?: number;
-    splitCard?: number;
-    paymentMode: PaymentMode;
-  }): Promise<{ orderId: string }> {
+  async submitOrder(payload: OrderPayload): Promise<{ orderId: string }> {
     await ensurePaymentSchema();
     // Neon HTTP doesn't natively support full interactive transactions in the simple
     // API, so we run statements sequentially/concurrently which is fine at this scale.
@@ -572,6 +575,53 @@ export const dbStore = {
     `;
 
     return { orderId };
+  },
+
+  // A sale that also collects the customer's open advance balances. The bill is
+  // saved first, so a balance is only recorded on it once its advance order has
+  // really been settled; anything that fails stays open and is reported back.
+  async submitSale(
+    payload: OrderPayload,
+    settle: { advanceOrderId: string; paymentMode: PaymentMode }[] = [],
+  ): Promise<{ orderId: string; prevBalance: PrevBalance[]; failed: string[] }> {
+    const { orderId } = await this.submitOrder(payload);
+    const prevBalance: PrevBalance[] = [];
+    const failed: string[] = [];
+
+    for (const { advanceOrderId, paymentMode } of settle) {
+      try {
+        const advance = await this.getAdvanceOrder(advanceOrderId);
+        if (!advance || advance.customer_phone !== payload.customerPhone) {
+          throw new Error('Advance order does not belong to this customer');
+        }
+        const amount = round2(Number(advance.total_amount) - Number(advance.deposit_amount));
+        const settled = await this.finalizeAdvanceOrder({
+          advanceOrderId,
+          invoiceId: `${payload.orderId}-${prevBalance.length + failed.length + 1}`,
+          isGst: Boolean(advance.is_gst),
+          gstPercentage: Number(advance.gst_percentage) || 0,
+          discountType: 'FIXED',
+          discountValue: 0,
+          discountAmount: 0,
+          deliveryFee: 0,
+          paymentMode,
+          billDate: payload.billDate,
+        });
+        prevBalance.push({ advanceId: advanceOrderId, invoiceId: settled.orderId, amount, mode: paymentMode });
+      } catch (err) {
+        console.error(`Could not settle ${advanceOrderId}:`, err);
+        failed.push(advanceOrderId);
+      }
+    }
+
+    if (prevBalance.length > 0) {
+      await sql`UPDATE orders SET prev_balance = ${JSON.stringify(prevBalance)}::jsonb WHERE id = ${orderId}`;
+    }
+    if (settle.length > 0) {
+      // Settling re-saves the older booking details; keep what was typed today.
+      await this.upsertCustomer(payload.customerName, payload.customerPhone, payload.customerAddress);
+    }
+    return { orderId, prevBalance, failed };
   },
 
   // STAFF LOGINS

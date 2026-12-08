@@ -3203,10 +3203,10 @@ export default function POSBilling() {
                       <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2">
                         Customer Address (Optional)
                       </label>
-                      <textarea
-                        rows={3}
+                      <input
+                        type="text"
                         placeholder="Enter full address"
-                        className="w-full bg-[#FFFFFF]/40 border border-black/10 hover:border-black/10 focus:border-[var(--accent)] focus:bg-white rounded-lg px-4 py-2.5 text-[#000000] text-sm font-semibold focus:outline-none transition-colors placeholder:text-[#000000] placeholder:font-normal shadow-sm resize-y"
+                        className="w-full bg-[#FFFFFF]/40 border border-black/10 hover:border-black/10 focus:border-[var(--accent)] focus:bg-white rounded-lg px-4 py-2.5 text-[#000000] text-sm font-semibold focus:outline-none transition-colors placeholder:text-[#000000] placeholder:font-normal shadow-sm"
                         value={customerAddress}
                         onChange={(e) => setCustomerAddress(e.target.value)}
                       />

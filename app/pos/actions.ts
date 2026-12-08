@@ -1,7 +1,7 @@
 "use server";
 
 import { dbStore } from "@/lib/dbStore";
-import { Product, OrderWithRelations, CartItem, Expense, PaymentMode, AdvanceOrderWithRelations, AdvanceOrderStatus, ShopSettings, ExpenseCategory } from "@/lib/types";
+import { Product, OrderWithRelations, CartItem, Expense, PaymentMode, AdvanceOrderWithRelations, AdvanceOrderStatus, ShopSettings, ExpenseCategory, BankDetails, SavedCustomer } from "@/lib/types";
 import { normalizeGstin, normalizeHsn } from "@/lib/gst";
 import { getShopSettings, saveShopSettings, normalizeHex, DEFAULT_ACCENT, instagramUrl } from "@/lib/shopSettings";
 import {
@@ -219,11 +219,18 @@ export async function orderIdExists(id: string): Promise<boolean> {
   return await dbStore.orderIdExists(id);
 }
 
+export async function fetchSavedCustomers(): Promise<SavedCustomer[]> {
+  return serialize(await dbStore.listSavedCustomers());
+}
+
 export async function submitOrder(payload: {
   orderId: string;
   customerName: string;
   customerPhone: string;
   customerAddress?: string | null;
+  customerGstin?: string | null;
+  customerBusiness?: string | null;
+  customerBank?: BankDetails | null;
   source: 'ONLINE' | 'OFFLINE';
   isGst: boolean;
   billDate: string;
@@ -281,15 +288,13 @@ export async function fetchAdvanceOrderById(id: string): Promise<AdvanceOrderWit
   return serialize(await dbStore.getAdvanceOrder(id));
 }
 
-export async function advanceOrderIdExists(id: string): Promise<boolean> {
-  return await dbStore.advanceOrderIdExists(id);
-}
-
 export async function createAdvanceOrder(payload: {
-  advanceOrderId: string;
   customerName: string;
   customerPhone: string;
   customerAddress?: string | null;
+  customerGstin?: string | null;
+  customerBusiness?: string | null;
+  customerBank?: BankDetails | null;
   subtotal: number;
   totalAmount: number;
   depositAmount: number;
@@ -378,6 +383,13 @@ export async function updateShopSettings(data: ShopSettings): Promise<ShopSettin
     bank_ifsc: (data.bank_ifsc || "").trim().toUpperCase().slice(0, 20),
     bank_branch: (data.bank_branch || "").trim().slice(0, 80),
     invoice_terms: (data.invoice_terms || "").trim().slice(0, 2000),
+    website: (data.website || "").trim().slice(0, 120),
+    collect_customer_gstin: Boolean(data.collect_customer_gstin),
+    invoice_bank_source:
+      data.invoice_bank_source === "CUSTOMER" || data.invoice_bank_source === "NONE"
+        ? data.invoice_bank_source
+        : "SHOP",
+    invoice_start_no: Math.min(999999999, Math.max(1, Math.floor(Number(data.invoice_start_no) || 1))),
     // 0 < rate <= 100, two decimals; anything else falls back to 18.
     default_gst_pct:
       Number(data.default_gst_pct) > 0 && Number(data.default_gst_pct) <= 100

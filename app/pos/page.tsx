@@ -77,15 +77,19 @@ import {
   finalizeAdvanceOrder,
   setAdvanceOrderStatus,
   setAdvanceDeliveryDate,
-  advanceOrderIdExists,
   fetchPosData,
   fetchShopSettings,
+  fetchSavedCustomers,
 } from "@/app/pos/actions";
 import { Product, Expense, ExpenseCategory, AdvanceOrderWithRelations, AdvanceOrderStatus, ShopSettings } from "@/lib/types";
 import { DEFAULT_SHOP_SETTINGS } from "@/lib/shopProfile";
 import { Cormorant_Garamond } from "next/font/google";
 import type { PosPanel } from "@/lib/posAccess";
+import { GSTIN_RE, normalizeGstin } from "@/lib/gst";
 import SettingsPanel from "./SettingsPanel";
+import CustomerSuggestInput from "./CustomerSuggestInput";
+import { istDate } from "@/lib/dates";
+import type { SavedCustomer } from "@/lib/types";
 import { advanceCharges } from "@/lib/advanceCharges";
 
 // Display face for the sign-in screen.
@@ -272,9 +276,26 @@ export default function POSBilling() {
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [customerAddress, setCustomerAddress] = useState("");
-  const [customOrderDate, setCustomOrderDate] = useState<string>(
-    new Date().toISOString().split("T")[0],
-  );
+  const [customerGstin, setCustomerGstin] = useState("");
+  const [customerBusiness, setCustomerBusiness] = useState("");
+  const [customerBank, setCustomerBank] = useState({ name: "", account: "", ifsc: "", branch: "" });
+  const [savedCustomers, setSavedCustomers] = useState<SavedCustomer[]>([]);
+  const loadSavedCustomers = () => {
+    fetchSavedCustomers()
+      .then(setSavedCustomers)
+      .catch((err) => console.error("Failed to load customers:", err));
+  };
+  // Picking a suggestion replaces every buyer box, so nothing is left over
+  // from whoever was typed before.
+  const fillCustomer = (c: SavedCustomer) => {
+    setCustomerName(c.name);
+    setCustomerPhone(c.phone);
+    setCustomerAddress(c.address || "");
+    setCustomerGstin(c.gstin || "");
+    setCustomerBusiness(c.business || "");
+    setCustomerBank(c.bank || { name: "", account: "", ifsc: "", branch: "" });
+  };
+  const [customOrderDate, setCustomOrderDate] = useState<string>(istDate());
   const [items, setItems] = useState<OrderItem[]>([
     { id: "1", name: "", desc: "", price: 0, qty: 1 },
   ]);
@@ -320,6 +341,9 @@ export default function POSBilling() {
   const [gstPercentage, setGstPercentage] = useState<number>(18);
   // Default GST % from Settings; bills start with it and can still change it.
   const defaultGstPct = shopSettings.default_gst_pct || 18;
+  // Settings → Invoice Fields decides which buyer boxes billing accepts.
+  const askGstin = shopSettings.collect_customer_gstin !== false;
+  const askBank = shopSettings.invoice_bank_source === "CUSTOMER";
   // Background refreshes re-send the settings; only touch the bill's rate when
   // the default itself changes, so a rate typed on the current bill survives.
   const appliedGstPctRef = useRef<number | null>(null);
@@ -351,10 +375,10 @@ export default function POSBilling() {
     "all" | "today" | "week" | "month" | "year" | "custom"
   >("all");
   const [analyticsStartDate, setAnalyticsStartDate] = useState<string>(
-    new Date().toISOString().split("T")[0],
+    istDate(),
   );
   const [analyticsEndDate, setAnalyticsEndDate] = useState<string>(
-    new Date().toISOString().split("T")[0],
+    istDate(),
   );
   const [analyticsSubTab, setAnalyticsSubTab] = useState<
     "revenue" | "today" | "products" | "coupons"
@@ -384,7 +408,7 @@ export default function POSBilling() {
   const [expPaymentMode, setExpPaymentMode] = useState<string>("CASH");
   const [expNotes, setExpNotes] = useState("");
   const [expDate, setExpDate] = useState<string>(
-    new Date().toISOString().split("T")[0],
+    istDate(),
   );
   const [isSavingExpense, setIsSavingExpense] = useState(false);
   // Set while the Add Expense form is editing an existing entry.
@@ -393,10 +417,10 @@ export default function POSBilling() {
     "all" | "today" | "week" | "month" | "year" | "custom"
   >("month");
   const [expenseStartDate, setExpenseStartDate] = useState<string>(
-    new Date().toISOString().split("T")[0],
+    istDate(),
   );
   const [expenseEndDate, setExpenseEndDate] = useState<string>(
-    new Date().toISOString().split("T")[0],
+    istDate(),
   );
   const [expenseCategoryFilter, setExpenseCategoryFilter] = useState<string>("ALL");
   const [expenseSearch, setExpenseSearch] = useState("");
@@ -661,20 +685,20 @@ export default function POSBilling() {
     "all" | "today" | "week" | "month" | "year" | "custom"
   >("all");
   const [historyStartDate, setHistoryStartDate] = useState<string>(
-    new Date().toISOString().split("T")[0],
+    istDate(),
   );
   const [historyEndDate, setHistoryEndDate] = useState<string>(
-    new Date().toISOString().split("T")[0],
+    istDate(),
   );
 
   const [advPeriod, setAdvPeriod] = useState<
     "all" | "today" | "week" | "month" | "year" | "custom"
   >("all");
   const [advStartDate, setAdvStartDate] = useState<string>(
-    new Date().toISOString().split("T")[0],
+    istDate(),
   );
   const [advEndDate, setAdvEndDate] = useState<string>(
-    new Date().toISOString().split("T")[0],
+    istDate(),
   );
 
   const [selectedCoupon, setSelectedCoupon] = useState<string>("none");
@@ -868,17 +892,6 @@ export default function POSBilling() {
   // ADVANCE ORDERS — deposit-only holds
   // ─────────────────────────────────────────
 
-  // Format: DEP-YYYY-NNNNN (e.g. DEP-2026-87472). Retries if the number is taken.
-  const generateAdvanceOrderId = async () => {
-    const year = new Date().getFullYear();
-    let id = "";
-    for (let attempt = 0; attempt < 5; attempt++) {
-      id = `DEP-${year}-${Math.floor(10000 + Math.random() * 90000)}`;
-      if (!(await advanceOrderIdExists(id))) break;
-    }
-    return id;
-  };
-
   const openAdvanceSaveModal = () => {
     if (!customerPhone || customerPhone.length !== 10) {
       alert("Please enter a valid 10-digit mobile contact number before saving an advance order.");
@@ -910,11 +923,17 @@ export default function POSBilling() {
       return;
     }
 
+    if (applyGST && askGstin && customerGstin && !GSTIN_RE.test(customerGstin)) {
+      alert("Customer GSTIN must be 15 characters, or leave it blank.");
+      return;
+    }
+
     setIsSavingAdvance(true);
     try {
-      const advId = await generateAdvanceOrderId();
-      await createAdvanceOrder({
-        advanceOrderId: advId,
+      const { advanceOrderId: advId } = await createAdvanceOrder({
+        customerGstin: applyGST && askGstin ? customerGstin || null : null,
+        customerBusiness: applyGST && askGstin ? customerBusiness.trim() || null : null,
+        customerBank: askBank && Object.values(customerBank).some((v) => v.trim()) ? customerBank : null,
         customerName: customerName || "Guest",
         customerPhone,
         customerAddress: customerAddress || null,
@@ -949,6 +968,9 @@ export default function POSBilling() {
       setCustomerName("");
       setCustomerPhone("");
       setCustomerAddress("");
+      setCustomerGstin("");
+      setCustomerBusiness("");
+      setCustomerBank({ name: "", account: "", ifsc: "", branch: "" });
       setDiscountValue(0);
       setDeliveryFee(0);
       setApplyGST(false);
@@ -1022,7 +1044,7 @@ export default function POSBilling() {
     setIsFinalizing(true);
     try {
       const invoiceId = `INV-${new Date().getFullYear()}-${Math.random().toString(36).substr(2, 5).toUpperCase()}`;
-      await finalizeAdvanceOrder({
+      const { orderId: finalInvoiceId } = await finalizeAdvanceOrder({
         advanceOrderId: selectedAdvance.id,
         invoiceId,
         isGst: receiveIsGst,
@@ -1039,7 +1061,7 @@ export default function POSBilling() {
 
       // Open the shared completion modal (Print / WhatsApp / New Sale) for the new invoice.
       try {
-        const created = await fetchOrderById(invoiceId);
+        const created = await fetchOrderById(finalInvoiceId);
         if (created) {
           setCompletedBillData({
             id: created.id,
@@ -1281,6 +1303,11 @@ export default function POSBilling() {
       receivedAmount = cashReceived > 0 ? cashReceived : localGrandTotal;
     }
 
+    if (applyGST && askGstin && customerGstin && !GSTIN_RE.test(customerGstin)) {
+      alert("Customer GSTIN must be 15 characters, or leave it blank.");
+      return null;
+    }
+
     setIsSubmittingOrder(true);
 
     try {
@@ -1289,6 +1316,9 @@ export default function POSBilling() {
         customerName: customerName || "Guest",
         customerPhone: customerPhone,
         customerAddress: customerAddress || null,
+        customerGstin: applyGST && askGstin ? customerGstin || null : null,
+        customerBusiness: applyGST && askGstin ? customerBusiness.trim() || null : null,
+        customerBank: askBank && Object.values(customerBank).some((v) => v.trim()) ? customerBank : null,
         source: isOnline ? "ONLINE" : "OFFLINE",
         isGst: applyGST,
         billDate: orderTimestamp,
@@ -1358,7 +1388,10 @@ export default function POSBilling() {
       setCustomerName("");
       setCustomerPhone("");
       setCustomerAddress("");
-      setCustomOrderDate(new Date().toISOString().split("T")[0]);
+      setCustomerGstin("");
+      setCustomerBusiness("");
+      setCustomerBank({ name: "", account: "", ifsc: "", branch: "" });
+      setCustomOrderDate(istDate());
       setItems([{ id: "1", name: "", desc: "", price: 0, qty: 1 }]);
       setDiscountValue(0);
       setDeliveryFee(0);
@@ -2442,7 +2475,7 @@ export default function POSBilling() {
     link.setAttribute("href", url);
     link.setAttribute(
       "download",
-      `Order_History_${historyPeriod}_${new Date().toISOString().split("T")[0]}.csv`,
+      `Order_History_${historyPeriod}_${istDate()}.csv`,
     );
     link.style.visibility = "hidden";
     document.body.appendChild(link);
@@ -3107,7 +3140,7 @@ export default function POSBilling() {
                 {/* Left Column */}
                 <div className="w-full lg:w-[60%] xl:w-[65%] flex flex-col gap-6 h-auto lg:h-full">
                   {/* Customer Details */}
-                  <div className="flex-shrink-0 bg-white border border-black/10 rounded-xl p-4 sm:p-6 shadow-sm hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] transition-all duration-300 relative overflow-hidden group">
+                  <div className="flex-shrink-0 bg-white border border-black/10 rounded-xl p-4 sm:p-6 shadow-sm hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] transition-all duration-300 relative group">
                     <h2 className="text-base font-black flex items-center gap-3 text-[#000000] mb-6 tracking-tight">
                       <User className="w-4 h-4 text-[var(--accent)]" />
                       Customer Details
@@ -3118,29 +3151,33 @@ export default function POSBilling() {
                         <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2">
                           Customer Name
                         </label>
-                        <input
+                        <CustomerSuggestInput
+                          field="name"
+                          customers={savedCustomers}
+                          onOpen={loadSavedCustomers}
+                          onPick={fillCustomer}
                           type="text"
                           placeholder="Walk-in Customer"
                           className="w-full bg-[#FFFFFF]/40 border border-black/10 hover:border-black/10 focus:border-[var(--accent)] focus:bg-white rounded-lg px-4 py-2.5 text-[#000000] text-sm font-semibold focus:outline-none transition-colors placeholder:text-[#000000] placeholder:font-normal shadow-sm"
                           value={customerName}
-                          onChange={(e) => setCustomerName(e.target.value)}
+                          onValue={setCustomerName}
                         />
                       </div>
                       <div>
                         <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2">
                           Mobile Number (WhatsApp)
                         </label>
-                        <input
+                        <CustomerSuggestInput
+                          field="phone"
+                          customers={savedCustomers}
+                          onOpen={loadSavedCustomers}
+                          onPick={fillCustomer}
                           type="tel"
                           placeholder="Enter 10-digit number"
                           maxLength={10}
                           className="w-full bg-[#FFFFFF]/40 border border-black/10 hover:border-black/10 focus:border-[var(--accent)] focus:bg-white rounded-lg px-4 py-2.5 text-[#000000] text-sm font-semibold focus:outline-none transition-colors placeholder:text-[#000000] placeholder:font-normal shadow-sm"
                           value={customerPhone}
-                          onChange={(e) =>
-                            setCustomerPhone(
-                              e.target.value.replace(/\D/g, "").slice(0, 10),
-                            )
-                          }
+                          onValue={(v) => setCustomerPhone(v.replace(/\D/g, "").slice(0, 10))}
                         />
                       </div>
                       <div>
@@ -3155,7 +3192,7 @@ export default function POSBilling() {
                         </label>
                         <input
                           type="date"
-                          max={new Date().toISOString().split("T")[0]}
+                          max={istDate()}
                           className="w-full bg-[#FFFFFF]/40 border border-black/10 hover:border-black/10 focus:border-[var(--accent)] focus:bg-white rounded-lg px-4 py-2.5 text-[#000000] text-sm font-bold focus:outline-none transition-colors cursor-pointer shadow-sm"
                           value={customOrderDate}
                           onChange={(e) => setCustomOrderDate(e.target.value)}
@@ -3166,14 +3203,76 @@ export default function POSBilling() {
                       <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2">
                         Customer Address (Optional)
                       </label>
-                      <input
-                        type="text"
+                      <textarea
+                        rows={3}
                         placeholder="Enter full address"
-                        className="w-full bg-[#FFFFFF]/40 border border-black/10 hover:border-black/10 focus:border-[var(--accent)] focus:bg-white rounded-lg px-4 py-2.5 text-[#000000] text-sm font-semibold focus:outline-none transition-colors placeholder:text-[#000000] placeholder:font-normal shadow-sm"
+                        className="w-full bg-[#FFFFFF]/40 border border-black/10 hover:border-black/10 focus:border-[var(--accent)] focus:bg-white rounded-lg px-4 py-2.5 text-[#000000] text-sm font-semibold focus:outline-none transition-colors placeholder:text-[#000000] placeholder:font-normal shadow-sm resize-y"
                         value={customerAddress}
                         onChange={(e) => setCustomerAddress(e.target.value)}
                       />
                     </div>
+                    {applyGST && (
+                      <fieldset disabled={!askGstin} className="mt-6 disabled:opacity-40">
+                        {!askGstin && (
+                          <p className="text-[10px] font-semibold text-[#000000] mb-2">
+                            Customer GSTIN is turned off in Settings.
+                          </p>
+                        )}
+                        <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2">
+                          Business Name (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={120}
+                          placeholder="e.g. ABC Apparels"
+                          className="w-full bg-[#FFFFFF]/40 border border-black/10 focus:border-[var(--accent)] focus:bg-white rounded-lg px-4 py-2.5 text-[#000000] text-sm font-semibold focus:outline-none transition-colors shadow-sm mb-6"
+                          value={customerBusiness}
+                          onChange={(e) => setCustomerBusiness(e.target.value)}
+                        />
+                        <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2">
+                          Customer GSTIN (Optional, for business buyers)
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={15}
+                          placeholder="e.g. 33AAAAA0000A1Z5"
+                          className="w-full bg-[#FFFFFF]/40 border border-black/10 focus:border-[var(--accent)] focus:bg-white rounded-lg px-4 py-2.5 text-[#000000] text-sm font-semibold font-mono uppercase focus:outline-none transition-colors shadow-sm"
+                          value={customerGstin}
+                          onChange={(e) => setCustomerGstin(normalizeGstin(e.target.value))}
+                        />
+                      </fieldset>
+                    )}
+                    <fieldset disabled={!askBank} className="mt-6 disabled:opacity-40">
+                      <legend className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2">
+                        Customer Bank Details {askBank ? "(Optional)" : "(turned off in Settings)"}
+                      </legend>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {(
+                          [
+                            ["name", "Bank name", 80],
+                            ["account", "Account number", 40],
+                            ["ifsc", "IFSC code", 20],
+                            ["branch", "Branch", 80],
+                          ] as const
+                        ).map(([key, label, max]) => (
+                          <input
+                            key={key}
+                            type="text"
+                            aria-label={`Customer ${label}`}
+                            placeholder={label}
+                            maxLength={max}
+                            className="w-full bg-[#FFFFFF]/40 border border-black/10 focus:border-[var(--accent)] focus:bg-white rounded-lg px-4 py-2.5 text-[#000000] text-sm font-semibold focus:outline-none transition-colors shadow-sm disabled:cursor-not-allowed"
+                            value={customerBank[key]}
+                            onChange={(e) =>
+                              setCustomerBank((prev) => ({
+                                ...prev,
+                                [key]: key === "ifsc" ? e.target.value.toUpperCase() : e.target.value,
+                              }))
+                            }
+                          />
+                        ))}
+                      </div>
+                    </fieldset>
                   </div>
 
                   {/* Order Items Ledger */}

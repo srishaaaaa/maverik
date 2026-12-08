@@ -13,8 +13,11 @@ import {
   AdvanceOrderStatus,
   AdvanceOrderWithRelations,
   ExpenseCategory,
+  BankDetails,
+  SavedCustomer,
 } from './types';
 import { advanceCharges } from './advanceCharges';
+import { istDate } from './dates';
 import { ensureSchema } from './schema';
 
 
@@ -88,10 +91,33 @@ export const dbStore = {
     const rows = await sql`
       INSERT INTO customers (id, name, phone, address)
       VALUES (${id}, ${name}, ${phone}, ${address || null})
-      ON CONFLICT (phone) DO UPDATE SET name = EXCLUDED.name, address = EXCLUDED.address
+      ON CONFLICT (phone) DO UPDATE SET name = EXCLUDED.name, address = COALESCE(EXCLUDED.address, customers.address)
       RETURNING *
     `;
     return rows[0] as Customer;
+  },
+
+  /** For the billing suggestions. Walk-ins without a full number are left out. */
+  async listSavedCustomers(): Promise<SavedCustomer[]> {
+    await ensureSchema();
+    const rows = await sql`
+      WITH bills AS (
+        SELECT customer_id, customer_gstin, customer_business, customer_bank, created_at FROM orders
+        UNION ALL
+        SELECT customer_id, customer_gstin, customer_business, customer_bank, created_at FROM advance_orders
+      )
+      SELECT c.name, c.phone, c.address,
+        (SELECT customer_gstin FROM bills b WHERE b.customer_id = c.id AND customer_gstin IS NOT NULL
+          ORDER BY created_at DESC LIMIT 1) AS gstin,
+        (SELECT customer_business FROM bills b WHERE b.customer_id = c.id AND customer_business IS NOT NULL
+          ORDER BY created_at DESC LIMIT 1) AS business,
+        (SELECT customer_bank FROM bills b WHERE b.customer_id = c.id AND customer_bank IS NOT NULL
+          ORDER BY created_at DESC LIMIT 1) AS bank
+      FROM customers c
+      WHERE length(c.phone) = 10
+      ORDER BY lower(c.name)
+    `;
+    return rows as SavedCustomer[];
   },
 
   // ORDERS
@@ -102,7 +128,8 @@ export const dbStore = {
 
   async listOrdersWithRelations(): Promise<OrderWithRelations[]> {
     const orders = await sql`
-      SELECT o.*, c.name as customer_name, c.phone as customer_phone, c.address as customer_address
+      SELECT o.*, COALESCE(o.bill_name, c.name) as customer_name, c.phone as customer_phone,
+        CASE WHEN o.bill_name IS NULL THEN c.address ELSE o.bill_address END as customer_address
       FROM orders o
       JOIN customers c ON c.id = o.customer_id
       ORDER BY o.created_at DESC
@@ -124,7 +151,8 @@ export const dbStore = {
 
   async getOrderWithRelations(id: string): Promise<OrderWithRelations | null> {
     const orders = await sql`
-      SELECT o.*, c.name as customer_name, c.phone as customer_phone, c.address as customer_address
+      SELECT o.*, COALESCE(o.bill_name, c.name) as customer_name, c.phone as customer_phone,
+        CASE WHEN o.bill_name IS NULL THEN c.address ELSE o.bill_address END as customer_address
       FROM orders o
       JOIN customers c ON c.id = o.customer_id
       WHERE o.id = ${id}
@@ -232,6 +260,9 @@ export const dbStore = {
     customerName: string;
     customerPhone: string;
     customerAddress?: string | null;
+    customerGstin?: string | null;
+    customerBusiness?: string | null;
+    customerBank?: BankDetails | null;
     source: 'ONLINE' | 'OFFLINE';
     isGst: boolean;
     billDate: string;
@@ -260,8 +291,7 @@ export const dbStore = {
     );
 
     // Each cart line becomes one order item, snapshotting its name and price.
-    const finalOrderItems: Omit<OrderItemRow, 'id'>[] = payload.items.map((item) => ({
-      order_id: payload.orderId,
+    const finalOrderItems: Omit<OrderItemRow, 'id' | 'order_id'>[] = payload.items.map((item) => ({
       snapshot_name: item.name,
       snapshot_price: item.price,
       quantity: item.qty,
@@ -274,21 +304,36 @@ export const dbStore = {
     const subtotalExclusive =
       payload.grandTotal + payload.discountAmount - payload.gstAmount - payload.deliveryFee;
 
-    await sql`
+    // Tax invoices take the next number in the INV-n series (never below the
+    // start number in Settings). One statement, so a number is only used up
+    // when the invoice is actually saved. Non-GST bills keep their own id.
+    const inserted = (await sql`
+      WITH n AS (
+        INSERT INTO doc_counters (key, value)
+        SELECT 'INV', COALESCE((SELECT invoice_start_no FROM shop_settings WHERE id = 'default'), 1)
+        WHERE ${payload.isGst}::boolean
+        ON CONFLICT (key) DO UPDATE SET value = GREATEST(doc_counters.value + 1, EXCLUDED.value)
+        RETURNING value
+      )
       INSERT INTO orders (
         id, customer_id, source, status, is_gst, subtotal, discount_type, discount_value,
         discount_amount, gst_percentage, gst_amount, delivery_fee, grand_total,
-        cash_received, split_cash, split_gpay, split_card, payment_mode, bill_date, created_at
-      ) VALUES (
-        ${payload.orderId}, ${customer.id}, ${payload.source}, 'COMPLETED', ${payload.isGst},
+        cash_received, split_cash, split_gpay, split_card, payment_mode, bill_date, created_at,
+        customer_gstin, customer_business, customer_bank, bill_name, bill_address
+      ) SELECT
+        COALESCE((SELECT 'INV-' || value FROM n), ${payload.orderId}::text), ${customer.id}, ${payload.source}, 'COMPLETED', ${payload.isGst},
         ${subtotalExclusive},
         ${payload.discountType}, ${payload.discountValue}, ${payload.discountAmount},
         ${payload.gstPercentage}, ${payload.gstAmount}, ${payload.deliveryFee},
         ${payload.grandTotal}, ${payload.cashReceived},
         ${payload.splitCash ?? 0}, ${payload.splitGpay ?? 0}, ${payload.splitCard ?? 0},
-        ${payload.paymentMode}, ${payload.billDate}, now()
-      )
-    `;
+        ${payload.paymentMode}, ${istDate(payload.billDate)}, now(),
+        ${payload.customerGstin || null}, ${payload.customerBusiness || null},
+        ${payload.customerBank ? JSON.stringify(payload.customerBank) : null}::jsonb,
+        ${payload.customerName}, ${payload.customerAddress || null}
+      RETURNING id
+    `) as { id: string }[];
+    const orderId = inserted[0].id;
 
     // Insert order items now that the order row exists.
     await Promise.all(
@@ -297,7 +342,7 @@ export const dbStore = {
           INSERT INTO order_items (
             id, order_id, snapshot_name, snapshot_price, quantity, offer_pct, original_price
           ) VALUES (
-            ${uid()}, ${oi.order_id},
+            ${uid()}, ${orderId},
             ${oi.snapshot_name}, ${oi.snapshot_price}, ${oi.quantity}, ${oi.offer_pct},
             ${oi.original_price}
           )
@@ -305,7 +350,7 @@ export const dbStore = {
       ),
     );
 
-    return { orderId: payload.orderId };
+    return { orderId };
   },
 
   // ADVANCE ORDERS — partial-payment holds. Revenue is recognized only when the
@@ -319,7 +364,8 @@ export const dbStore = {
   async listAdvanceOrders(): Promise<AdvanceOrderWithRelations[]> {
     await this.ensureAdvanceSchema();
     const rows = await sql`
-      SELECT a.*, a.delivery_date::text AS delivery_date, c.name AS customer_name, c.phone AS customer_phone, c.address AS customer_address
+      SELECT a.*, a.delivery_date::text AS delivery_date, COALESCE(a.bill_name, c.name) AS customer_name, c.phone AS customer_phone,
+        CASE WHEN a.bill_name IS NULL THEN c.address ELSE a.bill_address END AS customer_address
       FROM advance_orders a
       JOIN customers c ON c.id = a.customer_id
       ORDER BY a.created_at DESC
@@ -340,7 +386,8 @@ export const dbStore = {
   async getAdvanceOrder(id: string): Promise<AdvanceOrderWithRelations | null> {
     await this.ensureAdvanceSchema();
     const rows = await sql`
-      SELECT a.*, a.delivery_date::text AS delivery_date, c.name AS customer_name, c.phone AS customer_phone, c.address AS customer_address
+      SELECT a.*, a.delivery_date::text AS delivery_date, COALESCE(a.bill_name, c.name) AS customer_name, c.phone AS customer_phone,
+        CASE WHEN a.bill_name IS NULL THEN c.address ELSE a.bill_address END AS customer_address
       FROM advance_orders a
       JOIN customers c ON c.id = a.customer_id
       WHERE a.id = ${id}
@@ -350,16 +397,13 @@ export const dbStore = {
     return { ...(rows[0] as any), items: items as AdvanceOrderItemRow[] } as AdvanceOrderWithRelations;
   },
 
-  async advanceOrderIdExists(id: string): Promise<boolean> {
-    const rows = await sql`SELECT 1 FROM advance_orders WHERE id = ${id} LIMIT 1`;
-    return rows.length > 0;
-  },
-
   async createAdvanceOrder(payload: {
-    advanceOrderId: string;
     customerName: string;
     customerPhone: string;
     customerAddress?: string | null;
+    customerGstin?: string | null;
+    customerBusiness?: string | null;
+    customerBank?: BankDetails | null;
     subtotal: number;
     totalAmount: number;
     depositAmount: number;
@@ -388,21 +432,33 @@ export const dbStore = {
       payload.customerAddress,
     );
 
-    await sql`
+    // Deposit numbers run DEP-YYYY-1111, 1112, … and restart each year (IST).
+    const prefix = `DEP-${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric' }).format(new Date())}`;
+    const inserted = (await sql`
+      WITH n AS (
+        INSERT INTO doc_counters (key, value) VALUES (${prefix}, 1111)
+        ON CONFLICT (key) DO UPDATE SET value = doc_counters.value + 1
+        RETURNING value
+      )
       INSERT INTO advance_orders (
         id, customer_id, status, subtotal, total_amount, deposit_amount,
         deposit_payment_mode, delivery_date, notes,
         discount_type, discount_value, discount_amount, delivery_fee,
-        is_gst, gst_percentage, gst_amount
-      ) VALUES (
-        ${payload.advanceOrderId}, ${customer.id}, 'PENDING',
+        is_gst, gst_percentage, gst_amount, customer_gstin, customer_business, customer_bank, bill_name, bill_address
+      ) SELECT
+        ${prefix}::text || '-' || n.value, ${customer.id}, 'PENDING',
         ${payload.subtotal}, ${payload.totalAmount}, ${payload.depositAmount},
         ${payload.depositPaymentMode}, ${payload.deliveryDate}, ${payload.notes},
         ${payload.discountType}, ${payload.discountValue}, ${payload.discountAmount},
         ${payload.deliveryFee}, ${payload.isGst},
-        ${payload.isGst ? payload.gstPercentage : 0}, ${payload.isGst ? payload.gstAmount : 0}
-      )
-    `;
+        ${payload.isGst ? payload.gstPercentage : 0}, ${payload.isGst ? payload.gstAmount : 0},
+        ${payload.customerGstin || null}, ${payload.customerBusiness || null},
+        ${payload.customerBank ? JSON.stringify(payload.customerBank) : null}::jsonb,
+        ${payload.customerName}, ${payload.customerAddress || null}
+      FROM n
+      RETURNING id
+    `) as { id: string }[];
+    const advanceOrderId = inserted[0].id;
 
     await Promise.all(
       payload.items.map((it) =>
@@ -410,14 +466,14 @@ export const dbStore = {
           INSERT INTO advance_order_items (
             id, advance_order_id, snapshot_name, snapshot_desc, snapshot_price, quantity
           ) VALUES (
-            ${uid()}, ${payload.advanceOrderId},
+            ${uid()}, ${advanceOrderId},
             ${it.snapshot_name}, ${it.snapshot_desc}, ${it.snapshot_price}, ${it.quantity}
           )
         `,
       ),
     );
 
-    return { advanceOrderId: payload.advanceOrderId };
+    return { advanceOrderId };
   },
 
   async updateAdvanceOrderStatus(id: string, status: AdvanceOrderStatus): Promise<void> {
@@ -491,6 +547,9 @@ export const dbStore = {
       customerName: advance.customer_name,
       customerPhone: advance.customer_phone,
       customerAddress: advance.customer_address,
+      customerGstin: advance.customer_gstin,
+      customerBusiness: advance.customer_business,
+      customerBank: advance.customer_bank,
       source: 'OFFLINE',
       isGst: booked.isGst,
       billDate: payload.billDate,

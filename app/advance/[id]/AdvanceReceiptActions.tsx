@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { Printer, MessageCircle, ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { useThermalPageSize } from "@/app/components/useThermalPageSize";
 
 interface AdvanceReceiptActionsProps {
   advanceId: string;
@@ -25,6 +26,8 @@ export function AdvanceReceiptActions({
   autoPrint,
   shopName,
 }: AdvanceReceiptActionsProps) {
+  useThermalPageSize();
+
   useEffect(() => {
     if (autoPrint && typeof window !== "undefined") {
       const t = setTimeout(() => window.print(), 500);

@@ -1,10 +1,12 @@
 import { dbStore } from "@/lib/dbStore";
-import { getShopSettings, shopLogoSrc, formatPhone } from "@/lib/shopSettings";
+import { getShopSettings, formatPhone } from "@/lib/shopSettings";
 import { ArrowLeft, FileText } from "lucide-react";
 import Link from "next/link";
 import { AdvanceReceiptActions } from "./AdvanceReceiptActions";
 import { advanceCharges } from "@/lib/advanceCharges";
 import { numberToWords } from "@/lib/numberToWords";
+import { placeOfSupply } from "@/lib/gst";
+import { DocTitle, DocHeader, DocFooter, DocPageLine } from "@/app/components/DocParts";
 
 export default async function AdvanceReceiptPage({
   params,
@@ -22,7 +24,6 @@ export default async function AdvanceReceiptPage({
 
   const advance = await dbStore.getAdvanceOrder(id);
   const shop = await getShopSettings();
-  const shopLogo = shopLogoSrc(shop);
   const shopPhone = formatPhone(shop.phone);
 
   if (!advance) {
@@ -96,16 +97,22 @@ export default async function AdvanceReceiptPage({
     : null;
 
   const halfGstRate = charges.gstPercentage / 2;
-  const halfGstAmount = charges.gstAmount / 2;
+  const halfGstAmount = Math.round((charges.gstAmount / 2) * 100) / 100;
   const totalQty = advance.items.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
-  const hasBank = !!(shop.bank_name || shop.bank_account || shop.bank_ifsc || shop.bank_branch);
-  const terms = (shop.invoice_terms || "")
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const instagramHandle = shop.instagram_url
-    ? shop.instagram_url.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "@").replace(/\/$/, "")
-    : "";
+  // GST advances carry the same tax columns as a tax invoice: share the bill
+  // discount and GST across lines by value.
+  const isGst = charges.gstAmount > 0;
+  const taxableTotal = Math.max(0, charges.subtotal - charges.discountAmount);
+  const lines = advance.items.map((item) => {
+    const unit = Number(item.snapshot_price) || 0;
+    const qty = Number(item.quantity) || 0;
+    const gross = unit * qty;
+    const share = charges.subtotal > 0 ? gross / charges.subtotal : 0;
+    const taxable = taxableTotal * share;
+    const tax = charges.gstAmount * share;
+    return { item, unit, qty, taxable, tax, amount: isGst ? taxable + tax : gross };
+  });
+  const columns = isGst ? 8 : 5;
   const formattedTime = new Date(advance.created_at).toLocaleTimeString("en-IN", {
     hour: "2-digit",
     minute: "2-digit",
@@ -127,8 +134,8 @@ export default async function AdvanceReceiptPage({
             size: ${
               paper === "thermal"
                 ? size === "58"
-                  ? "58mm auto"
-                  : "80mm auto"
+                  ? "58mm 297mm"
+                  : "80mm 297mm"
                 : size === "a5"
                   ? "A5 portrait"
                   : "A4 portrait"
@@ -167,6 +174,11 @@ export default async function AdvanceReceiptPage({
           .a4-filler { height: 100%; }
           .a4-filler td { height: auto !important; }
           .a4-box, .a4-box table { break-inside: avoid; }
+          .thermal-sheet {
+            width: ${size === "58" ? "52mm" : "74mm"} !important;
+            max-width: none !important;
+            margin: 0 !important;
+          }
         }
       `}</style>
 
@@ -186,7 +198,11 @@ export default async function AdvanceReceiptPage({
       )}
 
       {paper === "thermal" ? (
-        <div className={`invoice-sheet bg-white mx-auto text-black font-mono leading-tight p-3 ${size === "58" ? "w-[260px]" : "w-[320px]"}`}>
+        <div
+          className="invoice-sheet thermal-sheet bg-white mx-auto text-black font-mono leading-tight p-3 print:p-0 box-content"
+          style={{ width: size === "58" ? "52mm" : "74mm" }}
+          data-page-width={size === "58" ? "58" : "80"}
+        >
           {/* Thermal Receipt Layout */}
           <div className="text-center pb-3 border-b border-dashed border-black/40 mb-3">
             <h1 className="text-xl font-bold tracking-tight">{shop.shop_name}</h1>
@@ -264,10 +280,16 @@ export default async function AdvanceReceiptPage({
                   </div>
                 )}
                 {charges.gstAmount > 0 && (
-                  <div className="flex justify-between">
-                    <span>GST ({charges.gstPercentage}%):</span>
-                    <span>{fmt(charges.gstAmount)}</span>
-                  </div>
+                  <>
+                    <div className="flex justify-between">
+                      <span>CGST @ {halfGstRate}%:</span>
+                      <span>{fmt(halfGstAmount)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>SGST @ {halfGstRate}%:</span>
+                      <span>{fmt(charges.gstAmount - halfGstAmount)}</span>
+                    </div>
+                  </>
                 )}
                 {charges.deliveryFee > 0 && (
                   <div className="flex justify-between">
@@ -339,82 +361,24 @@ export default async function AdvanceReceiptPage({
         </div>
       ) : (
         <div className="invoice-sheet a4-sheet w-full max-w-[794px] bg-white border border-zinc-200/80 shadow-xs rounded-sm p-5 sm:p-8 text-zinc-900 print:border-none print:shadow-none print:p-0 print:rounded-none">
-          {/* Title bar */}
-          <div className="grid grid-cols-3 items-end mb-1.5">
-            <span />
-            <h1 className="text-center text-[13px] font-extrabold tracking-[0.25em] uppercase text-[var(--accent)] whitespace-nowrap">
-              {isCompleted ? "Advance Order Bill" : "Advance Receipt"}
-            </h1>
-            <span className="text-right text-[9px] font-bold uppercase tracking-wider text-zinc-500">
-              Original for Recipient
-            </span>
-          </div>
-
           <div className="a4-box border border-zinc-400 text-[11px] leading-snug">
-            {/* Shop + receipt details */}
-            <div className="grid grid-cols-1 sm:grid-cols-[1.35fr_1fr] border-b border-zinc-400">
-              <div className="flex items-start gap-3 p-3 border-b sm:border-b-0 sm:border-r border-zinc-400">
-                <img src={shopLogo} alt={shop.shop_name} className="w-16 h-16 shrink-0 object-contain" />
-                <div className="space-y-0.5 min-w-0">
-                  <p className="text-[15px] font-extrabold uppercase tracking-tight text-[var(--accent)]">{shop.shop_name}</p>
-                  {charges.gstAmount > 0 && (
-                    <p className="font-bold">
-                      GSTIN: <span className="font-mono">{shop.gstin || "—"}</span>
-                    </p>
-                  )}
-                  {shop.address && (
-                    <p>
-                      <span className="font-semibold">Address:</span> {shop.address}
-                    </p>
-                  )}
-                  {shopPhone && (
-                    <p>
-                      <span className="font-semibold">Mobile:</span> {shopPhone}
-                    </p>
-                  )}
-                  {shop.email && (
-                    <p>
-                      <span className="font-semibold">Email:</span> {shop.email}
-                    </p>
-                  )}
-                  {instagramHandle && (
-                    <p>
-                      <span className="font-semibold">Instagram:</span> {instagramHandle}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="grid grid-cols-2 auto-rows-fr">
-                {[
-                  ["Deposit #", advance.id],
-                  ["Order Date", `${formattedDate}, ${formattedTime}`],
-                  ["Delivery Date", deliveryDate ?? "—"],
-                  ["Status", advance.status],
-                ].map(([label, value], i) => (
-                  <div
-                    key={label}
-                    className={`p-3 border-zinc-400 ${i % 2 === 0 ? "border-r" : ""} ${i < 2 ? "border-b" : ""}`}
-                  >
-                    <p className="font-semibold text-zinc-500">{label}:</p>
-                    <p className="font-bold break-all">{value}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Customer */}
-            <div className="p-3 border-b border-zinc-400 space-y-0.5">
-              <p className="font-bold">Customer Details:</p>
-              <p className="font-bold uppercase">
-                {advance.customer_name?.trim() ? advance.customer_name : "Counter Customer"}
-              </p>
-              {advance.customer_phone && <p>Mobile: +91 {advance.customer_phone}</p>}
-              {advance.customer_address && (
-                <p className="max-w-sm">
-                  <span className="font-semibold">Address:</span> {advance.customer_address}
-                </p>
-              )}
-            </div>
+            <DocTitle title={isCompleted ? "Advance Order Bill" : "Advance Receipt"} />
+            <DocHeader
+              shop={shop}
+              meta={[
+                ["Deposit #", advance.id],
+                ["Order Date", `${formattedDate}, ${formattedTime}`],
+                ["Place of Supply", placeOfSupply(shop.gstin)],
+                ["Delivery Date", deliveryDate ?? "—"],
+              ]}
+              customer={{
+                name: advance.customer_name,
+                phone: advance.customer_phone,
+                address: advance.customer_address,
+                gstin: advance.customer_gstin,
+                business: advance.customer_business,
+              }}
+            />
 
             {/* Items */}
             <div className="a4-items">
@@ -423,30 +387,44 @@ export default async function AdvanceReceiptPage({
                 <tr className="bg-[var(--accent-wash)] text-[10px] font-bold">
                   <th className="p-2 w-8 text-center border-b border-r border-zinc-400">#</th>
                   <th className="p-2 text-left border-b border-r border-zinc-400">Item</th>
+                  {isGst && <th className="p-2 w-20 text-center border-b border-r border-zinc-400">HSN/SAC</th>}
                   <th className="p-2 w-24 text-right border-b border-r border-zinc-400">Rate / Item</th>
                   <th className="p-2 w-14 text-center border-b border-r border-zinc-400">Qty</th>
+                  {isGst && (
+                    <>
+                      <th className="p-2 w-24 text-right border-b border-r border-zinc-400">Taxable Value</th>
+                      <th className="p-2 w-24 text-right border-b border-r border-zinc-400">Tax Amount</th>
+                    </>
+                  )}
                   <th className="p-2 w-28 text-right border-b border-zinc-400">Amount</th>
                 </tr>
               </thead>
               <tbody className="align-top">
-                {advance.items.map((item, index) => {
-                  const unit = Number(item.snapshot_price) || 0;
-                  return (
-                    <tr key={index}>
-                      <td className="p-2 text-center border-r border-zinc-300">{index + 1}</td>
-                      <td className="p-2 border-r border-zinc-300">
-                        <p className="font-bold uppercase">{item.snapshot_name}</p>
-                        {item.snapshot_desc && <p className="text-[10px] text-zinc-500">{item.snapshot_desc}</p>}
-                      </td>
-                      <td className="p-2 text-right font-mono border-r border-zinc-300">{fmt(unit)}</td>
-                      <td className="p-2 text-center border-r border-zinc-300">{item.quantity}</td>
-                      <td className="p-2 text-right font-mono font-bold">{fmt(unit * item.quantity)}</td>
-                    </tr>
-                  );
-                })}
+                {lines.map(({ item, unit, qty, taxable, tax, amount }, index) => (
+                  <tr key={index}>
+                    <td className="p-2 text-center border-r border-zinc-300">{index + 1}</td>
+                    <td className="p-2 border-r border-zinc-300">
+                      <p className="font-bold uppercase">{item.snapshot_name}</p>
+                      {item.snapshot_desc && <p className="text-[10px] text-zinc-500">{item.snapshot_desc}</p>}
+                    </td>
+                    {isGst && <td className="p-2 text-center font-mono border-r border-zinc-300">{shop.hsn_code || "—"}</td>}
+                    <td className="p-2 text-right font-mono border-r border-zinc-300">{fmt(unit)}</td>
+                    <td className="p-2 text-center border-r border-zinc-300">{qty}</td>
+                    {isGst && (
+                      <>
+                        <td className="p-2 text-right font-mono border-r border-zinc-300">{fmt(taxable)}</td>
+                        <td className="p-2 text-right font-mono border-r border-zinc-300">
+                          {fmt(tax)}
+                          <span className="block text-[9px] text-zinc-500">({charges.gstPercentage}%)</span>
+                        </td>
+                      </>
+                    )}
+                    <td className="p-2 text-right font-mono font-bold">{fmt(amount)}</td>
+                  </tr>
+                ))}
                 {/* Filler keeps the column lines running down the page */}
                 <tr aria-hidden="true" className="a4-filler">
-                  {Array.from({ length: 5 }).map((_, i, arr) => (
+                  {Array.from({ length: columns }).map((_, i, arr) => (
                     <td
                       key={i}
                       style={{ height: `${Math.max(40, 200 - advance.items.length * 36)}px` }}
@@ -459,11 +437,11 @@ export default async function AdvanceReceiptPage({
             </div>
 
             {/* Count + totals */}
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_280px] border-t border-zinc-400">
-              <div className="p-2 sm:border-r border-zinc-400 font-semibold text-zinc-600">
+            <div className="border-t border-zinc-400">
+              <div className="px-2.5 py-1 border-b border-zinc-300 text-zinc-600">
                 Total Items / Qty : {advance.items.length} / {totalQty}
               </div>
-              <div className="p-2 space-y-1">
+              <div className="px-2.5 py-2 space-y-1 ml-auto w-full sm:w-[300px]">
                 <div className="flex justify-between"><span>Sub Total</span><span className="font-mono">₹{fmt(charges.subtotal)}</span></div>
                 {charges.discountAmount > 0 && (
                   <div className="flex justify-between">
@@ -495,32 +473,23 @@ export default async function AdvanceReceiptPage({
               </div>
             </div>
 
-            <div className="px-2 py-1.5 border-t border-zinc-400">
+            <div className="px-2.5 py-1.5 border-t border-zinc-400">
               <span className="text-zinc-600">Order total (in words): </span>
               <span className="font-semibold">INR {numberToWords(totalNum)}.</span>
             </div>
             <div className="flex justify-end border-t border-zinc-400">
-              <div className="w-full sm:w-[280px] flex justify-between px-2 py-1.5 font-bold sm:border-l border-zinc-400">
+              <div className="w-full sm:w-[300px] flex justify-between px-2.5 py-1.5 font-bold sm:border-l border-zinc-400">
                 <span>{isCompleted ? "Balance Due:" : "Balance Payable:"}</span>
                 <span className="font-mono">₹{fmt(isCompleted ? 0 : balanceNum)}</span>
               </div>
             </div>
 
-            {/* Bank / notes + signatory */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 border-t border-zinc-400">
-              <div className="p-3 sm:border-r border-zinc-400 space-y-3">
-                {hasBank && (
-                  <div>
-                    <p className="font-bold mb-1">Bank Details:</p>
-                    <div className="grid grid-cols-[90px_1fr] gap-x-2 gap-y-0.5">
-                      {shop.bank_name && (<><span className="text-zinc-600">Bank:</span><span className="font-semibold">{shop.bank_name}</span></>)}
-                      {shop.bank_account && (<><span className="text-zinc-600">Account #:</span><span className="font-semibold font-mono">{shop.bank_account}</span></>)}
-                      {shop.bank_ifsc && (<><span className="text-zinc-600">IFSC Code:</span><span className="font-semibold font-mono">{shop.bank_ifsc}</span></>)}
-                      {shop.bank_branch && (<><span className="text-zinc-600">Branch:</span><span className="font-semibold">{shop.bank_branch}</span></>)}
-                    </div>
-                  </div>
-                )}
-                <div>
+            <DocFooter
+              shop={shop}
+              customerBank={advance.customer_bank}
+              declaration={false}
+              aside={
+                <>
                   <p className="font-bold mb-1">Please Note:</p>
                   <ul className="list-disc pl-4 space-y-0.5 text-zinc-700">
                     {isCompleted ? (
@@ -540,32 +509,12 @@ export default async function AdvanceReceiptPage({
                       <span className="font-semibold">Notes:</span> {advance.notes}
                     </p>
                   )}
-                </div>
-              </div>
-              <div className="p-3 flex flex-col justify-between min-h-[110px] border-t sm:border-t-0 border-zinc-400">
-                <p className="text-right text-[10px] text-zinc-600">For {shop.shop_name.toUpperCase()}</p>
-                <p className="text-right text-[10px] text-zinc-600 pt-10">Authorised Signatory</p>
-              </div>
-            </div>
-
-            {/* Terms */}
-            {terms.length > 0 && (
-              <div className="p-3 border-t border-zinc-400">
-                <p className="font-bold mb-1">Terms and Conditions:</p>
-                <p className="mb-1 text-zinc-700">Thanks for doing business with us!</p>
-                <ol className="list-decimal pl-4 space-y-0.5 text-zinc-700">
-                  {terms.map((line, i) => (
-                    <li key={i}>{line}</li>
-                  ))}
-                </ol>
-              </div>
-            )}
+                </>
+              }
+            />
           </div>
 
-          <div className="mt-1.5 flex justify-between gap-4 text-[9px] text-zinc-500">
-            <span>Page 1 / 1 • This is a computer generated document.</span>
-            <span className="font-semibold">{shop.shop_name}</span>
-          </div>
+          <DocPageLine shopName={shop.shop_name} />
         </div>
       )}
     </div>

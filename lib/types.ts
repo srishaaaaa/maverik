@@ -55,6 +55,9 @@ export type OrderWithRelations = OrderRow & {
   customer_name: string;
   customer_phone: string;
   customer_address: string | null;
+  customer_gstin?: string | null;
+  customer_business?: string | null;
+  customer_bank?: BankDetails | null;
   items: OrderItemRow[];
 };
 
@@ -117,6 +120,9 @@ export type AdvanceOrderWithRelations = AdvanceOrderRow & {
   customer_name: string;
   customer_phone: string;
   customer_address: string | null;
+  customer_gstin?: string | null;
+  customer_business?: string | null;
+  customer_bank?: BankDetails | null;
   items: AdvanceOrderItemRow[];
 };
 
@@ -155,7 +161,30 @@ export type ShopSettings = {
   bank_ifsc: string;
   bank_branch: string;
   invoice_terms: string;
+  collect_customer_gstin: boolean; // billing asks for the buyer's GSTIN / business name
+  invoice_bank_source: BankSource; // whose bank details the invoice prints
+  website: string;
+  invoice_start_no: number; // lowest number the next tax invoice (INV-n) may take
   accent_color: string; // hex e.g. '#EC1F24' — drives the theme app-wide
   logo_data_url: string | null; // data:image/...; null = use bundled /logo.png
   updated_at?: string;
 };
+
+export type BankSource = 'SHOP' | 'CUSTOMER' | 'NONE';
+
+export interface BankDetails {
+  name: string;
+  account: string;
+  ifsc: string;
+  branch: string;
+}
+
+/** A past customer, with the buyer details last used on their bills. */
+export interface SavedCustomer {
+  name: string;
+  phone: string;
+  address: string | null;
+  gstin: string | null;
+  business: string | null;
+  bank: BankDetails | null;
+}

@@ -109,6 +109,10 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   bank_ifsc: '',
   bank_branch: '',
   invoice_terms: 'Custom-printed items are made to order and are non-returnable.',
+  website: '',
+  collect_customer_gstin: true,
+  invoice_bank_source: 'SHOP',
+  invoice_start_no: 1,
   accent_color: DEFAULT_ACCENT,
   logo_data_url: null,
 };

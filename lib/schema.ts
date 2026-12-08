@@ -11,7 +11,7 @@ import { sql } from './db';
  * Adding a migration: append statements to `migrations()` and bump
  * SCHEMA_VERSION. Statements must stay idempotent (IF NOT EXISTS etc.).
  */
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 12;
 
 const migrations = () => [
   sql`
@@ -149,6 +149,36 @@ const migrations = () => [
       SELECT DISTINCT trim(category) FROM expenses WHERE trim(category) <> ''
     ) seed
     ON CONFLICT DO NOTHING
+  `,
+
+  // v9: running document numbers, shop website and customer GSTIN.
+  sql`CREATE TABLE IF NOT EXISTS doc_counters (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
+  sql`ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS website TEXT NOT NULL DEFAULT ''`,
+  sql`ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS invoice_start_no INTEGER NOT NULL DEFAULT 1`,
+  sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_gstin TEXT`,
+  sql`ALTER TABLE advance_orders ADD COLUMN IF NOT EXISTS customer_gstin TEXT`,
+  // v10: business buyer's trade name.
+  sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_business TEXT`,
+  sql`ALTER TABLE advance_orders ADD COLUMN IF NOT EXISTS customer_business TEXT`,
+  // v11: what invoices carry about the buyer (Settings), and the buyer's bank.
+  sql`ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS collect_customer_gstin BOOLEAN NOT NULL DEFAULT true`,
+  sql`ALTER TABLE shop_settings ADD COLUMN IF NOT EXISTS invoice_bank_source TEXT NOT NULL DEFAULT 'SHOP'`,
+  sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_bank JSONB`,
+  sql`ALTER TABLE advance_orders ADD COLUMN IF NOT EXISTS customer_bank JSONB`,
+  // v12: each bill keeps the name and address it was made with, so editing a
+  // customer later does not rewrite old invoices.
+  sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS bill_name TEXT`,
+  sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS bill_address TEXT`,
+  sql`ALTER TABLE advance_orders ADD COLUMN IF NOT EXISTS bill_name TEXT`,
+  sql`ALTER TABLE advance_orders ADD COLUMN IF NOT EXISTS bill_address TEXT`,
+  // Existing bills take what they show today (runs once: later rows are filled).
+  sql`
+    UPDATE orders o SET bill_name = c.name, bill_address = c.address
+    FROM customers c WHERE c.id = o.customer_id AND o.bill_name IS NULL
+  `,
+  sql`
+    UPDATE advance_orders a SET bill_name = c.name, bill_address = c.address
+    FROM customers c WHERE c.id = a.customer_id AND a.bill_name IS NULL
   `,
 
   sql`

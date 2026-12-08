@@ -29,6 +29,11 @@ const toSettings = (row: Record<string, unknown>): ShopSettings => ({
   bank_ifsc: typeof row.bank_ifsc === 'string' ? row.bank_ifsc : DEFAULT_SHOP_SETTINGS.bank_ifsc,
   bank_branch: typeof row.bank_branch === 'string' ? row.bank_branch : DEFAULT_SHOP_SETTINGS.bank_branch,
   invoice_terms: typeof row.invoice_terms === 'string' ? row.invoice_terms : DEFAULT_SHOP_SETTINGS.invoice_terms,
+  website: (row.website as string) || '',
+  collect_customer_gstin: row.collect_customer_gstin !== false,
+  invoice_bank_source:
+    row.invoice_bank_source === 'CUSTOMER' || row.invoice_bank_source === 'NONE' ? row.invoice_bank_source : 'SHOP',
+  invoice_start_no: Number(row.invoice_start_no) > 0 ? Number(row.invoice_start_no) : 1,
   default_gst_pct: Number(row.default_gst_pct) > 0 ? Number(row.default_gst_pct) : DEFAULT_SHOP_SETTINGS.default_gst_pct,
   accent_color: normalizeHex((row.accent_color as string) || '') || DEFAULT_SHOP_SETTINGS.accent_color,
   logo_data_url: (row.logo_data_url as string) || null,
@@ -77,14 +82,17 @@ export async function saveShopSettings(input: ShopSettings): Promise<ShopSetting
     INSERT INTO shop_settings (
       id, owner_name, shop_name, tagline, phone, email, address, location,
       instagram_url, business_hours, services, gstin, hsn_code, default_gst_pct, logo_data_url, updated_at, accent_color,
-      bank_name, bank_account, bank_ifsc, bank_branch, invoice_terms
+      bank_name, bank_account, bank_ifsc, bank_branch, invoice_terms, website, invoice_start_no,
+      collect_customer_gstin, invoice_bank_source
     )
     VALUES (
       ${SETTINGS_ID}, ${input.owner_name}, ${input.shop_name}, ${input.tagline},
       ${input.phone}, ${input.email}, ${input.address}, ${input.location},
       ${input.instagram_url}, ${input.business_hours}, ${input.services}, ${input.gstin},
       ${input.hsn_code}, ${input.default_gst_pct}, ${input.logo_data_url}, now(), ${input.accent_color},
-      ${input.bank_name}, ${input.bank_account}, ${input.bank_ifsc}, ${input.bank_branch}, ${input.invoice_terms}
+      ${input.bank_name}, ${input.bank_account}, ${input.bank_ifsc}, ${input.bank_branch}, ${input.invoice_terms},
+      ${input.website}, ${input.invoice_start_no},
+      ${input.collect_customer_gstin}, ${input.invoice_bank_source}
     )
     ON CONFLICT (id) DO UPDATE SET
       owner_name = EXCLUDED.owner_name,
@@ -105,6 +113,10 @@ export async function saveShopSettings(input: ShopSettings): Promise<ShopSetting
       bank_ifsc = EXCLUDED.bank_ifsc,
       bank_branch = EXCLUDED.bank_branch,
       invoice_terms = EXCLUDED.invoice_terms,
+      website = EXCLUDED.website,
+      invoice_start_no = EXCLUDED.invoice_start_no,
+      collect_customer_gstin = EXCLUDED.collect_customer_gstin,
+      invoice_bank_source = EXCLUDED.invoice_bank_source,
       logo_data_url = EXCLUDED.logo_data_url,
       accent_color = EXCLUDED.accent_color,
       updated_at = now()

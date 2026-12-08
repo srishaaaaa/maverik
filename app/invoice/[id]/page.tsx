@@ -1,11 +1,12 @@
 import React from "react";
 import { dbStore } from "@/lib/dbStore";
-import { getShopSettings, shopLogoSrc, formatPhone } from "@/lib/shopSettings";
+import { getShopSettings, formatPhone } from "@/lib/shopSettings";
 import { ArrowLeft, FileText } from "lucide-react";
 import Link from "next/link";
 import { InvoiceActions } from "./InvoiceActions";
 import { numberToWords } from "@/lib/numberToWords";
 import { placeOfSupply } from "@/lib/gst";
+import { DocTitle, DocHeader, DocFooter, DocPageLine } from "@/app/components/DocParts";
 
 
 export default async function InvoicePage({
@@ -24,7 +25,6 @@ export default async function InvoicePage({
 
   const order = await dbStore.getOrderWithRelations(id);
   const shop = await getShopSettings();
-  const shopLogo = shopLogoSrc(shop);
   const shopPhone = formatPhone(shop.phone);
 
   if (!order) {
@@ -108,7 +108,8 @@ export default async function InvoicePage({
     n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const halfGstRate = order.gst_percentage ? order.gst_percentage / 2 : 9;
-  const halfGstAmount = gstAmountNum > 0 ? gstAmountNum / 2 : 0;
+  // Rounded to the paisa; SGST takes the remainder so the two add up exactly.
+  const halfGstAmount = gstAmountNum > 0 ? Math.round((gstAmountNum / 2) * 100) / 100 : 0;
 
   // A4 table: share bill discount and GST across lines by value, so the
   // Taxable Value and Tax Amount columns add up to the totals below.
@@ -129,15 +130,6 @@ export default async function InvoicePage({
   });
   const totalQty = lines.reduce((s, l) => s + l.qty, 0);
   const showHsn = order.is_gst; // GST invoices always carry the HSN/SAC column
-  const hasBank = !!(shop.bank_name || shop.bank_account || shop.bank_ifsc || shop.bank_branch);
-  const terms = (shop.invoice_terms || "")
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const instagramHandle = shop.instagram_url
-    ? shop.instagram_url.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "@").replace(/\/$/, "")
-    : "";
-
   const formattedDate = new Date(order.bill_date).toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",
@@ -361,82 +353,24 @@ export default async function InvoicePage({
         </div>
       ) : (
         <div className="invoice-sheet a4-sheet w-full max-w-[794px] bg-white border border-zinc-200/80 shadow-xs rounded-sm p-5 sm:p-8 text-zinc-900 print:border-none print:shadow-none print:p-0 print:rounded-none">
-          {/* Title bar */}
-          <div className="grid grid-cols-3 items-end mb-1.5">
-            <span />
-            <h1 className="text-center text-[13px] font-extrabold tracking-[0.25em] uppercase text-[var(--accent)]">
-              {order.is_gst ? "Tax Invoice" : "Invoice"}
-            </h1>
-            <span className="text-right text-[9px] font-bold uppercase tracking-wider text-zinc-500">
-              Original for Recipient
-            </span>
-          </div>
-
           <div className="a4-box border border-zinc-400 text-[11px] leading-snug">
-            {/* Shop + invoice details */}
-            <div className="grid grid-cols-1 sm:grid-cols-[1.35fr_1fr] border-b border-zinc-400">
-              <div className="flex items-start gap-3 p-3 border-b sm:border-b-0 sm:border-r border-zinc-400">
-                <img src={shopLogo} alt={shop.shop_name} className="w-16 h-16 shrink-0 object-contain" />
-                <div className="space-y-0.5 min-w-0">
-                  <p className="text-[15px] font-extrabold uppercase tracking-tight text-[var(--accent)]">{shop.shop_name}</p>
-                  {order.is_gst && (
-                    <p className="font-bold">
-                      GSTIN: <span className="font-mono">{shop.gstin || "—"}</span>
-                    </p>
-                  )}
-                  {shop.address && (
-                    <p>
-                      <span className="font-semibold">Address:</span> {shop.address}
-                    </p>
-                  )}
-                  {shopPhone && (
-                    <p>
-                      <span className="font-semibold">Mobile:</span> {shopPhone}
-                    </p>
-                  )}
-                  {shop.email && (
-                    <p>
-                      <span className="font-semibold">Email:</span> {shop.email}
-                    </p>
-                  )}
-                  {instagramHandle && (
-                    <p>
-                      <span className="font-semibold">Instagram:</span> {instagramHandle}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="grid grid-cols-2 auto-rows-fr">
-                {[
-                  ["Invoice #", order.id],
-                  ["Invoice Date", `${formattedDate}, ${formattedTime}`],
-                  ["Place of Supply", placeOfSupply(shop.gstin)],
-                  ["Payment", `${paymentLabel}${order.status && order.status !== "COMPLETED" ? ` · ${order.status}` : ""}`],
-                ].map(([label, value], i) => (
-                  <div
-                    key={label}
-                    className={`p-3 border-zinc-400 ${i % 2 === 0 ? "border-r" : ""} ${i < 2 ? "border-b" : ""}`}
-                  >
-                    <p className="font-semibold text-zinc-500">{label}:</p>
-                    <p className="font-bold break-all">{value}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Customer */}
-            <div className="p-3 border-b border-zinc-400 space-y-0.5">
-              <p className="font-bold">Customer Details:</p>
-              <p className="font-bold uppercase">
-                {order.customer_name?.trim() ? order.customer_name : "Counter Customer"}
-              </p>
-              {order.customer_phone && <p>Mobile: +91 {order.customer_phone}</p>}
-              {order.customer_address && (
-                <p className="max-w-sm">
-                  <span className="font-semibold">Address:</span> {order.customer_address}
-                </p>
-              )}
-            </div>
+            <DocTitle title={order.is_gst ? "Tax Invoice" : "Invoice"} />
+            <DocHeader
+              shop={shop}
+              meta={[
+                ["Invoice #", order.id],
+                ["Invoice Date", formattedDate],
+                ["Place of Supply", placeOfSupply(shop.gstin)],
+                ["Due Date", formattedDate],
+              ]}
+              customer={{
+                name: order.customer_name,
+                phone: order.customer_phone,
+                address: order.customer_address,
+                gstin: order.customer_gstin,
+                business: order.customer_business,
+              }}
+            />
 
             {/* Items */}
             <div className="a4-items">
@@ -502,14 +436,14 @@ export default async function InvoicePage({
             </div>
 
             {/* Count + totals */}
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_280px] border-t border-zinc-400">
-              <div className="p-2 sm:border-r border-zinc-400 font-semibold text-zinc-600">
+            <div className="border-t border-zinc-400">
+              <div className="px-2.5 py-1 border-b border-zinc-300 text-zinc-600">
                 Total Items / Qty : {lines.length} / {totalQty}
                 {offerSavingsNum + discountNum > 0 && (
                   <p className="mt-1 font-bold text-[#15803D]">You saved ₹{inr(offerSavingsNum + discountNum)} on this bill</p>
                 )}
               </div>
-              <div className="p-2 space-y-1">
+              <div className="px-2.5 py-2 space-y-1 ml-auto w-full sm:w-[300px]">
                 {(discountNum > 0 || !order.is_gst) && (
                   <div className="flex justify-between">
                     <span>Sub Total</span>
@@ -555,34 +489,24 @@ export default async function InvoicePage({
               </div>
             </div>
 
-            <div className="px-2 py-1.5 border-t border-zinc-400">
+            <div className="px-2.5 py-1.5 border-t border-zinc-400">
               <span className="text-zinc-600">Total amount (in words): </span>
               <span className="font-semibold">INR {numberToWords(grandTotalNum)}.</span>
             </div>
             <div className="flex justify-end border-t border-zinc-400">
-              <div className="w-full sm:w-[280px] flex justify-between px-2 py-1.5 font-bold sm:border-l border-zinc-400">
+              <div className="w-full sm:w-[300px] flex justify-between px-2.5 py-1.5 font-bold sm:border-l border-zinc-400">
                 <span>Amount Payable:</span>
                 <span className="font-mono">₹{inr(grandTotalNum)}</span>
               </div>
             </div>
 
-            {/* Bank / payment + signatory */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 border-t border-zinc-400">
-              <div className="p-3 sm:border-r border-zinc-400 space-y-3">
-                {hasBank && (
-                  <div>
-                    <p className="font-bold mb-1">Bank Details:</p>
-                    <div className="grid grid-cols-[90px_1fr] gap-x-2 gap-y-0.5">
-                      {shop.bank_name && (<><span className="text-zinc-600">Bank:</span><span className="font-semibold">{shop.bank_name}</span></>)}
-                      {shop.bank_account && (<><span className="text-zinc-600">Account #:</span><span className="font-semibold font-mono">{shop.bank_account}</span></>)}
-                      {shop.bank_ifsc && (<><span className="text-zinc-600">IFSC Code:</span><span className="font-semibold font-mono">{shop.bank_ifsc}</span></>)}
-                      {shop.bank_branch && (<><span className="text-zinc-600">Branch:</span><span className="font-semibold">{shop.bank_branch}</span></>)}
-                    </div>
-                  </div>
-                )}
-                <div>
+            <DocFooter
+              shop={shop}
+              customerBank={order.customer_bank}
+              aside={
+                <>
                   <p className="font-bold mb-1">Payment Details:</p>
-                  <div className="grid grid-cols-[90px_1fr] gap-x-2 gap-y-0.5">
+                  <div className="grid grid-cols-[68px_1fr] gap-x-2 gap-y-0.5">
                     <span className="text-zinc-600">Mode:</span>
                     <span className="font-semibold">{paymentLabel}</span>
                     {order.payment_mode === "SPLIT" &&
@@ -605,32 +529,12 @@ export default async function InvoicePage({
                       </>
                     )}
                   </div>
-                </div>
-              </div>
-              <div className="p-3 flex flex-col justify-between min-h-[110px] border-t sm:border-t-0 border-zinc-400">
-                <p className="text-right text-[10px] text-zinc-600">For {shop.shop_name.toUpperCase()}</p>
-                <p className="text-right text-[10px] text-zinc-600 pt-10">Authorised Signatory</p>
-              </div>
-            </div>
-
-            {/* Terms */}
-            {terms.length > 0 && (
-              <div className="p-3 border-t border-zinc-400">
-                <p className="font-bold mb-1">Terms and Conditions:</p>
-                <p className="mb-1 text-zinc-700">Thanks for doing business with us!</p>
-                <ol className="list-decimal pl-4 space-y-0.5 text-zinc-700">
-                  {terms.map((line, i) => (
-                    <li key={i}>{line}</li>
-                  ))}
-                </ol>
-              </div>
-            )}
+                </>
+              }
+            />
           </div>
 
-          <div className="mt-1.5 flex justify-between gap-4 text-[9px] text-zinc-500">
-            <span>Page 1 / 1 • This is a computer generated document.</span>
-            <span className="font-semibold">{shop.shop_name}</span>
-          </div>
+          <DocPageLine shopName={shop.shop_name} />
         </div>
       )}
     </div>

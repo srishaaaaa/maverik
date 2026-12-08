@@ -3211,13 +3211,8 @@ export default function POSBilling() {
                         onChange={(e) => setCustomerAddress(e.target.value)}
                       />
                     </div>
-                    {applyGST && (
-                      <fieldset disabled={!askGstin} className="mt-6 disabled:opacity-40">
-                        {!askGstin && (
-                          <p className="text-[10px] font-semibold text-[#000000] mb-2">
-                            Customer GSTIN is turned off in Settings.
-                          </p>
-                        )}
+                    {applyGST && askGstin && (
+                      <div className="mt-6">
                         <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2">
                           Business Name (Optional)
                         </label>
@@ -3240,11 +3235,12 @@ export default function POSBilling() {
                           value={customerGstin}
                           onChange={(e) => setCustomerGstin(normalizeGstin(e.target.value))}
                         />
-                      </fieldset>
+                      </div>
                     )}
-                    <fieldset disabled={!askBank} className="mt-6 disabled:opacity-40">
+                    {askBank && (
+                    <fieldset className="mt-6">
                       <legend className="block text-[10px] font-bold text-[#000000] uppercase tracking-[0.15em] mb-2">
-                        Customer Bank Details {askBank ? "(Optional)" : "(turned off in Settings)"}
+                        Customer Bank Details (Optional)
                       </legend>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {(
@@ -3261,7 +3257,7 @@ export default function POSBilling() {
                             aria-label={`Customer ${label}`}
                             placeholder={label}
                             maxLength={max}
-                            className="w-full bg-[#FFFFFF]/40 border border-black/10 focus:border-[var(--accent)] focus:bg-white rounded-lg px-4 py-2.5 text-[#000000] text-sm font-semibold focus:outline-none transition-colors shadow-sm disabled:cursor-not-allowed"
+                            className="w-full bg-[#FFFFFF]/40 border border-black/10 focus:border-[var(--accent)] focus:bg-white rounded-lg px-4 py-2.5 text-[#000000] text-sm font-semibold focus:outline-none transition-colors shadow-sm"
                             value={customerBank[key]}
                             onChange={(e) =>
                               setCustomerBank((prev) => ({
@@ -3273,6 +3269,7 @@ export default function POSBilling() {
                         ))}
                       </div>
                     </fieldset>
+                    )}
                   </div>
 
                   {/* Order Items Ledger */}

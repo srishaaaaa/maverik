@@ -21,9 +21,10 @@ export type PaymentMode = 'CASH' | 'GPAY' | 'CARD' | 'SPLIT';
 /** An advance order's balance that was collected along with a later bill. */
 export type PrevBalance = {
   advanceId: string;
-  invoiceId: string; // the invoice created for the advance order
+  invoiceId: string; // the invoice created for the advance order ('' while still due)
   amount: number;
   mode: PaymentMode;
+  paid?: boolean; // false = carried on the bill as still due (missing = paid)
 };
 
 export type OrderRow = {

@@ -70,7 +70,9 @@ export default async function InvoicePage({
   // Older advance balances collected along with this bill.
   const prevDues = order.prev_balance || [];
   const prevDuesNum = prevDues.reduce((sum, d) => sum + Number(d.amount), 0);
-  const receivedNum = cashReceivedNum + prevDuesNum;
+  const prevPaidNum = prevDues.filter((d) => d.paid !== false).reduce((sum, d) => sum + Number(d.amount), 0);
+  const prevOwedNum = prevDuesNum - prevPaidNum;
+  const receivedNum = cashReceivedNum + prevPaidNum;
 
   const paymentLabel =
     order.payment_mode === "SPLIT"
@@ -328,14 +330,20 @@ export default async function InvoicePage({
             </div>
             {prevDues.map((d) => (
               <div key={d.advanceId} className="flex justify-between">
-                <span>Prev. balance ({d.advanceId}):</span>
+                <span>Prev. balance ({d.advanceId}){d.paid === false ? " DUE" : ""}:</span>
                 <span>{inr(Number(d.amount))}</span>
               </div>
             ))}
             {prevDuesNum > 0 && (
               <div className="flex justify-between font-black">
-                <span>TOTAL COLLECTED:</span>
+                <span>TOTAL PAYABLE:</span>
                 <span>₹{inr(grandTotalNum + prevDuesNum)}</span>
+              </div>
+            )}
+            {prevOwedNum > 0 && (
+              <div className="flex justify-between font-black">
+                <span>BALANCE DUE:</span>
+                <span>₹{inr(prevOwedNum)}</span>
               </div>
             )}
           </div>
@@ -513,7 +521,7 @@ export default async function InvoicePage({
               <div className="w-full sm:w-[300px] px-2.5 py-1.5 sm:border-l border-zinc-400">
                 {prevDues.map((d) => (
                   <div key={d.advanceId} className="flex justify-between gap-2">
-                    <span>Previous Balance ({d.advanceId})</span>
+                    <span>Previous Balance ({d.advanceId}){d.paid === false ? " – Due" : " – Paid"}</span>
                     <span className="font-mono">₹{inr(Number(d.amount))}</span>
                   </div>
                 ))}
@@ -521,6 +529,12 @@ export default async function InvoicePage({
                   <span>Amount Payable:</span>
                   <span className="font-mono">₹{inr(grandTotalNum + prevDuesNum)}</span>
                 </div>
+                {prevOwedNum > 0 && (
+                  <div className="flex justify-between font-bold text-[#B91C1C]">
+                    <span>Balance Due:</span>
+                    <span className="font-mono">₹{inr(prevOwedNum)}</span>
+                  </div>
+                )}
               </div>
             </div>
 

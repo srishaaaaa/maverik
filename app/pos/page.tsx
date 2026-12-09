@@ -219,8 +219,9 @@ type CompletedOrder = {
   prevBalance?: PrevBalance[];
 };
 
+// Money actually collected for older balances (unpaid ones are only listed).
 const prevBalanceTotal = (list?: PrevBalance[]) =>
-  (list || []).reduce((acc, d) => acc + Number(d.amount), 0);
+  (list || []).filter((d) => d.paid !== false).reduce((acc, d) => acc + Number(d.amount), 0);
 
 /** Matches the item's name or description. */
 const catalogMatches = (item: CatalogItem, query: string): boolean => {
@@ -882,9 +883,9 @@ export default function POSBilling() {
     applyGST && gstPercentage > 0 ? taxableValue * (gstPercentage / 100) : 0;
   const grandTotal = taxableValue + gstAmount + deliveryFee;
 
-  // Unpaid balance on this mobile number's open advance orders. It is collected
-  // with this bill unless unticked.
-  const [skippedDues, setSkippedDues] = useState<string[]>([]);
+  // Unpaid balance on this mobile number's open advance orders. Every one is
+  // printed on the bill; the ticked ones are paid now, the rest stay due.
+  const [paidDues, setPaidDues] = useState<string[]>([]);
   const customerDues =
     customerPhone.length === 10
       ? advanceOrders
@@ -895,8 +896,10 @@ export default function POSBilling() {
           }))
           .filter((d) => d.amount > 0)
       : [];
-  const includedDues = customerDues.filter((d) => !skippedDues.includes(d.id));
+  const includedDues = customerDues.filter((d) => paidDues.includes(d.id));
+  const carriedDues = customerDues.filter((d) => !paidDues.includes(d.id));
   const duesTotal = includedDues.reduce((acc, d) => acc + d.amount, 0);
+  const carriedTotal = carriedDues.reduce((acc, d) => acc + d.amount, 0);
   const totalPayable = grandTotal + duesTotal;
 
   // GST % to pre-fill when a GST invoice is switched on (still editable).
@@ -1331,7 +1334,7 @@ export default function POSBilling() {
       if (paymentMode === "CASH" && receivedAmount <= 0) receivedAmount = localGrandTotal + duesTotal;
       if (receivedAmount < duesTotal - 0.009) {
         alert(
-          `The amount received is less than the previous balance of ₹${duesTotal.toLocaleString("en-IN")}. Collect it, or untick the balance.`,
+          `The amount received is less than the previous balance of ₹${duesTotal.toLocaleString("en-IN")}. Collect it, or untick it to leave it due.`,
         );
         return null;
       }
@@ -1368,6 +1371,7 @@ export default function POSBilling() {
     try {
       const { orderId: newOrderId, prevBalance, failed } = await submitOrder({
         settle,
+        carry: carriedDues.map((d) => d.id),
         orderId: `INV-${new Date().getFullYear()}-${Math.random().toString(36).substr(2, 5).toUpperCase()}`,
         customerName: customerName || "Guest",
         customerPhone: customerPhone,
@@ -1460,9 +1464,9 @@ export default function POSBilling() {
       setPaymentMode("CASH");
       setApplyGST(false);
       setGstPercentage(defaultGstPct);
-      setSkippedDues([]);
+      setPaidDues([]);
 
-      if (settle.length > 0) fetchData();
+      if (settle.length > 0 || carriedDues.length > 0) fetchData();
       if (failed.length > 0) {
         alert(
           `The bill is saved, but the balance for ${failed.join(", ")} was not recorded. Collect it from Advance Orders.`,
@@ -1565,9 +1569,11 @@ export default function POSBilling() {
     if (order.prevBalance?.length) {
       const money = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2 });
       for (const d of order.prevBalance) {
-        message += `Previous balance (${d.advanceId}): ₹${money(d.amount)}\n`;
+        message += `Previous balance (${d.advanceId}): ₹${money(d.amount)}${d.paid === false ? " - DUE" : " - paid"}\n`;
       }
+      const stillDue = order.prevBalance.filter((d) => d.paid === false).reduce((a, d) => a + Number(d.amount), 0);
       message += `*Total Collected: ₹${money(order.grandTotal + prevBalanceTotal(order.prevBalance))}*\n`;
+      if (stillDue > 0) message += `*Balance Still Due: ₹${money(stillDue)}*\n`;
     }
     message += `Payment: ${paymentSummary(order)}\n\n`;
     message += `${receiptEmoji} View and download your detailed digital receipt here:\n${invoiceUrl}`;
@@ -3014,8 +3020,10 @@ export default function POSBilling() {
 
                 {completedBillData.prevBalance?.map((d) => (
                   <div key={d.advanceId} className="flex justify-between items-center text-xs">
-                    <span className="font-semibold text-gray-600">Includes previous balance ({d.advanceId})</span>
-                    <span className="font-black text-black">
+                    <span className="font-semibold text-gray-600">
+                      {d.paid === false ? "Previous balance still due" : "Includes previous balance"} ({d.advanceId})
+                    </span>
+                    <span className={`font-black ${d.paid === false ? "text-[#DC2626]" : "text-black"}`}>
                       ₹{d.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </span>
                   </div>
@@ -3884,10 +3892,10 @@ export default function POSBilling() {
                               <input
                                 type="checkbox"
                                 className="w-3.5 h-3.5 accent-[var(--accent)]"
-                                checked={!skippedDues.includes(d.id)}
+                                checked={paidDues.includes(d.id)}
                                 onChange={(e) =>
-                                  setSkippedDues((prev) =>
-                                    e.target.checked ? prev.filter((x) => x !== d.id) : [...prev, d.id],
+                                  setPaidDues((prev) =>
+                                    e.target.checked ? [...prev, d.id] : prev.filter((x) => x !== d.id),
                                   )
                                 }
                               />
@@ -3895,18 +3903,20 @@ export default function POSBilling() {
                               <span>₹{d.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                             </label>
                           ))}
-                          {duesTotal > 0 && (
-                            <>
-                              <div className="flex justify-between items-center pt-2 border-t border-[#F59E0B]/50 text-sm font-black text-[#000000] uppercase tracking-wider">
-                                <span>To Collect</span>
-                                <span className="text-xl text-[var(--accent)]">
-                                  ₹{totalPayable.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                                </span>
-                              </div>
-                              <p className="text-[10px] font-semibold text-[#92400E]">
-                                Complete Sale marks the ticked advance orders as Completed.
-                              </p>
-                            </>
+                          <p className="text-[10px] font-semibold text-[#92400E]">
+                            All of these print on the bill. Tick one only if it is paid now; that marks the advance order Completed. Unticked ones stay due.
+                          </p>
+                          <div className="flex justify-between items-center pt-2 border-t border-[#F59E0B]/50 text-sm font-black text-[#000000] uppercase tracking-wider">
+                            <span>To Collect Now</span>
+                            <span className="text-xl text-[var(--accent)]">
+                              ₹{totalPayable.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            </span>
+                          </div>
+                          {carriedTotal > 0 && (
+                            <div className="flex justify-between items-center text-xs font-bold text-[#DC2626]">
+                              <span>Previous Balance Left Due</span>
+                              <span>₹{carriedTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                            </div>
                           )}
                         </div>
                       )}

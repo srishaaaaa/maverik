@@ -583,6 +583,7 @@ export const dbStore = {
   async submitSale(
     payload: OrderPayload,
     settle: { advanceOrderId: string; paymentMode: PaymentMode }[] = [],
+    carry: string[] = [],
   ): Promise<{ orderId: string; prevBalance: PrevBalance[]; failed: string[] }> {
     const { orderId } = await this.submitOrder(payload);
     const prevBalance: PrevBalance[] = [];
@@ -607,10 +608,21 @@ export const dbStore = {
           paymentMode,
           billDate: payload.billDate,
         });
-        prevBalance.push({ advanceId: advanceOrderId, invoiceId: settled.orderId, amount, mode: paymentMode });
+        prevBalance.push({ advanceId: advanceOrderId, invoiceId: settled.orderId, amount, mode: paymentMode, paid: true });
       } catch (err) {
         console.error(`Could not settle ${advanceOrderId}:`, err);
         failed.push(advanceOrderId);
+      }
+    }
+
+    // Balances not paid today still print on the bill as due; the advance order stays open.
+    for (const advanceId of carry) {
+      const advance = await this.getAdvanceOrder(advanceId);
+      if (!advance || advance.customer_phone !== payload.customerPhone) continue;
+      if (advance.status !== 'PENDING' && advance.status !== 'READY') continue;
+      const amount = round2(Number(advance.total_amount) - Number(advance.deposit_amount));
+      if (amount > 0) {
+        prevBalance.push({ advanceId, invoiceId: '', amount, mode: payload.paymentMode, paid: false });
       }
     }
 

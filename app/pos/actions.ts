@@ -248,9 +248,10 @@ export async function submitOrder(payload: {
   splitCard?: number;
   paymentMode: PaymentMode;
   settle?: { advanceOrderId: string; paymentMode: PaymentMode }[];
+  carry?: string[];
 }): Promise<{ orderId: string; prevBalance: PrevBalance[]; failed: string[] }> {
-  const { settle, ...order } = payload;
-  return await dbStore.submitSale(order, settle);
+  const { settle, carry, ...order } = payload;
+  return await dbStore.submitSale(order, settle, carry);
 }
 
 export async function removeOrder(id: string): Promise<void> {

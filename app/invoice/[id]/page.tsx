@@ -533,13 +533,13 @@ export default async function InvoicePage({
                   <span className="font-mono text-[24px] font-black">₹{inr(grandTotalNum + prevDuesNum)}</span>
                 </div>
                 {creditOwed && (
-                  <div className="flex justify-between font-bold text-[#B91C1C]">
+                  <div className="flex justify-between font-bold">
                     <span>On Credit, Due {creditDue}:</span>
                     <span className="font-mono">₹{inr(grandTotalNum)}</span>
                   </div>
                 )}
                 {prevOwedNum > 0 && (
-                  <div className="flex justify-between font-bold text-[#B91C1C]">
+                  <div className="flex justify-between font-bold">
                     <span>Balance Due:</span>
                     <span className="font-mono">₹{inr(prevOwedNum)}</span>
                   </div>

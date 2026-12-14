@@ -119,7 +119,7 @@ export default async function AdvanceReceiptPage({
     hour12: true,
     timeZone: "Asia/Kolkata",
   });
-  const dueLabel = isCompleted ? "Total Paid" : "Balance Due";
+  const dueLabel = isCompleted ? "Total Paid" : "Amount Payable";
   const dueNum = isCompleted ? depositNum + balancePaidNum : balanceNum;
 
   return (
@@ -335,7 +335,7 @@ export default async function AdvanceReceiptPage({
                   <span>-{fmt(depositNum)}</span>
                 </div>
                 <div className="flex justify-between text-[14px] font-black mt-2 pt-1 border-t border-dashed border-black/40">
-                  <span>BALANCE DUE:</span>
+                  <span>AMOUNT PAYABLE:</span>
                   <span>₹{fmt(balanceNum)}</span>
                 </div>
               </>
@@ -466,24 +466,17 @@ export default async function AdvanceReceiptPage({
                 {isCompleted && (
                   <div className="flex justify-between text-emerald-700"><span>Balance Paid ({balancePaidLabel})</span><span className="font-mono">₹{fmt(balancePaidNum)}</span></div>
                 )}
-                <div className="flex justify-between items-baseline pt-1.5 mt-1 border-t border-zinc-400">
-                  <span className="text-[14px] font-extrabold">{dueLabel}</span>
-                  <span className="font-mono text-[18px] font-extrabold text-[var(--accent)]">₹{fmt(dueNum)}</span>
+                <div className={`flex justify-between items-baseline pt-1.5 mt-1 border-t border-zinc-400 ${isCompleted ? "" : "text-[var(--accent)]"}`}>
+                  <span className="text-[17px] font-black">{dueLabel}</span>
+                  <span className="font-mono text-[24px] font-black">₹{fmt(dueNum)}</span>
                 </div>
               </div>
             </div>
 
             <div className="px-2.5 py-1.5 border-t border-zinc-400">
-              <span className="text-zinc-600">Order total (in words): </span>
-              <span className="font-semibold">INR {numberToWords(totalNum)}.</span>
+              <span className="text-zinc-600">{isCompleted ? "Total paid" : "Amount payable"} (in words): </span>
+              <span className="font-semibold">INR {numberToWords(dueNum)}.</span>
             </div>
-            <div className="flex justify-end border-t border-zinc-400">
-              <div className="w-full sm:w-[300px] flex justify-between px-2.5 py-1.5 font-bold sm:border-l border-zinc-400">
-                <span>{isCompleted ? "Balance Due:" : "Balance Payable:"}</span>
-                <span className="font-mono">₹{fmt(isCompleted ? 0 : balanceNum)}</span>
-              </div>
-            </div>
-
             <DocFooter
               shop={shop}
               customerBank={advance.customer_bank}

@@ -247,11 +247,45 @@ export async function submitOrder(payload: {
   splitGpay?: number;
   splitCard?: number;
   paymentMode: PaymentMode;
+  creditDueDate?: string | null;
   settle?: { advanceOrderId: string; paymentMode: PaymentMode }[];
   carry?: string[];
 }): Promise<{ orderId: string; prevBalance: PrevBalance[]; failed: string[] }> {
   const { settle, carry, ...order } = payload;
+  // Nothing is received on a credit sale, and it needs a date to be collected by.
+  if (order.paymentMode === "CREDIT") {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(order.creditDueDate || "") || settle?.length) {
+      throw new Error("A credit sale needs a due date and cannot settle earlier balances.");
+    }
+    Object.assign(order, { cashReceived: 0, splitCash: 0, splitGpay: 0, splitCard: 0 });
+  }
   return await dbStore.submitSale(order, settle, carry);
+}
+
+export async function settleCredit(
+  id: string,
+  mode: "CASH" | "GPAY" | "CARD" | "SPLIT",
+  split: { cash: number; gpay: number; card: number },
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!["CASH", "GPAY", "CARD", "SPLIT"].includes(mode)) return { ok: false, error: "Choose how it was paid." };
+  const order = await dbStore.getOrderWithRelations(id);
+  if (!order) return { ok: false, error: "This bill no longer exists." };
+  const total = Number(order.grand_total) || 0;
+  const num = (v: number) => (Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : 0);
+  const parts =
+    mode === "SPLIT"
+      ? { cash: num(split.cash), gpay: num(split.gpay), card: num(split.card) }
+      : { cash: 0, gpay: 0, card: 0 };
+  if (mode === "SPLIT" && Math.abs(parts.cash + parts.gpay + parts.card - total) > 0.009) {
+    return { ok: false, error: "The split amounts must add up to the bill total." };
+  }
+  const saved = await dbStore.settleCredit(id, mode, total, parts);
+  return saved ? { ok: true } : { ok: false, error: "This bill has already been marked as paid." };
+}
+
+export async function updateCreditDueDate(id: string, date: string): Promise<void> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Invalid due date.");
+  await dbStore.updateCreditDueDate(id, date);
 }
 
 export async function removeOrder(id: string): Promise<void> {

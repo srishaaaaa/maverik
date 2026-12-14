@@ -8,6 +8,7 @@ export const POS_PANELS = [
   { key: 'billing', label: 'Billing Panel' },
   { key: 'advance', label: 'Advance Orders' },
   { key: 'orders', label: 'Order History' },
+  { key: 'credits', label: 'Outstanding Credits' },
   { key: 'analytics', label: 'Analytics Dashboard' },
   { key: 'expenses', label: 'Expense Tracker' },
 ] as const;
@@ -15,7 +16,7 @@ export const POS_PANELS = [
 export type PosPanel = (typeof POS_PANELS)[number]['key'];
 
 /** What staff could see before per-staff access existed. */
-export const DEFAULT_STAFF_PANELS: PosPanel[] = ['billing', 'advance', 'orders'];
+export const DEFAULT_STAFF_PANELS: PosPanel[] = ['billing', 'advance', 'orders', 'credits'];
 
 /** Keep only known panels, in menu order, without duplicates. */
 export const sanitizePanels = (value: unknown): PosPanel[] => {

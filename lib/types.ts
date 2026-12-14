@@ -16,7 +16,7 @@ export type Customer = {
 };
 
 /** GPAY is shown as "QR / GPay". SPLIT spreads the bill across any of the other three. */
-export type PaymentMode = 'CASH' | 'GPAY' | 'CARD' | 'SPLIT';
+export type PaymentMode = 'CASH' | 'GPAY' | 'CARD' | 'SPLIT' | 'CREDIT';
 
 /** An advance order's balance that was collected along with a later bill. */
 export type PrevBalance = {
@@ -47,6 +47,10 @@ export type OrderRow = {
   split_gpay: number; // QR / GPay portion when payment_mode = SPLIT
   split_card: number; // card portion when payment_mode = SPLIT
   payment_mode: PaymentMode;
+  // Credit bills: a due date is set when sold on credit and kept after payment;
+  // credit_paid_at stays empty while the money is still owed.
+  credit_due_date?: string | null;
+  credit_paid_at?: string | null;
   bill_date: string;
   created_at: string;
 };

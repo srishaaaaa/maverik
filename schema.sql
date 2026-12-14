@@ -58,7 +58,9 @@ CREATE TABLE IF NOT EXISTS orders (
   split_gpay       NUMERIC NOT NULL DEFAULT 0,
   split_card       NUMERIC NOT NULL DEFAULT 0,
   payment_mode     TEXT NOT NULL DEFAULT 'CASH'
-                   CHECK (payment_mode IN ('CASH', 'GPAY', 'CARD', 'SPLIT')),
+                   CHECK (payment_mode IN ('CASH', 'GPAY', 'CARD', 'SPLIT', 'CREDIT')),
+  credit_due_date DATE,
+  credit_paid_at TIMESTAMPTZ,
 
   bill_date        DATE NOT NULL DEFAULT CURRENT_DATE,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now()

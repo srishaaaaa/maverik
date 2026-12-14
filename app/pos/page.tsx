@@ -55,6 +55,7 @@ import {
   MessageCircle,
   FileText,
   Minus,
+  CreditCard,
 } from "lucide-react";
 import {
   verifyPasscode,
@@ -87,6 +88,7 @@ import { Cormorant_Garamond } from "next/font/google";
 import type { PosPanel } from "@/lib/posAccess";
 import { GSTIN_RE, normalizeGstin } from "@/lib/gst";
 import SettingsPanel from "./SettingsPanel";
+import OutstandingCredits from "./OutstandingCredits";
 import CustomerSuggestInput from "./CustomerSuggestInput";
 import { istDate } from "@/lib/dates";
 import type { SavedCustomer, PrevBalance } from "@/lib/types";
@@ -99,10 +101,10 @@ const EXPENSE_PAYMENT_MODES = ["CASH", "UPI", "CARD", "BANK", "OTHER"] as const;
 
 // Payment options available at the point of sale.
 // ORDER_PAYMENT_MODES is used for single-mode contexts (advance deposit / balance).
-// POS_PAYMENT_MODES adds Split for full sales at the billing counter.
+// POS_PAYMENT_MODES adds Split and Credit for full sales at the billing counter.
 const ORDER_PAYMENT_MODES = ["CASH", "GPAY", "CARD"] as const;
-const POS_PAYMENT_MODES = ["CASH", "GPAY", "CARD", "SPLIT"] as const;
-type OrderPaymentMode = "CASH" | "GPAY" | "CARD" | "SPLIT";
+const POS_PAYMENT_MODES = ["CASH", "GPAY", "CARD", "SPLIT", "CREDIT"] as const;
+type OrderPaymentMode = "CASH" | "GPAY" | "CARD" | "SPLIT" | "CREDIT";
 // A split bill is paid with any two (or all three) of these.
 type SplitMethod = "CASH" | "GPAY" | "CARD";
 const SPLIT_METHODS: SplitMethod[] = ["CASH", "GPAY", "CARD"];
@@ -111,6 +113,7 @@ const PAYMENT_LABELS: Record<OrderPaymentMode, string> = {
   GPAY: "QR / GPay",
   CARD: "Card",
   SPLIT: "Split",
+  CREDIT: "Credit",
 };
 
 /** "Cash ₹500 + Card ₹700" for a split bill; the plain label otherwise. */
@@ -217,7 +220,13 @@ type CompletedOrder = {
   createdAt: string;
   status: "Completed" | "Pending";
   prevBalance?: PrevBalance[];
+  creditDueDate?: string | null;
+  creditPaidAt?: string | null;
 };
+
+/** Sold on credit and not yet collected: not a sale in history or revenue yet. */
+const isUnpaidCredit = (o: { creditDueDate?: string | null; creditPaidAt?: string | null }) =>
+  Boolean(o.creditDueDate) && !o.creditPaidAt;
 
 // Money actually collected for older balances (unpaid ones are only listed).
 const prevBalanceTotal = (list?: PrevBalance[]) =>
@@ -257,7 +266,7 @@ export default function POSBilling() {
   const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
 
   const [selectedTab, setActiveTab] = useState<
-    "billing" | "orders" | "analytics" | "expenses" | "advance" | "settings"
+    "billing" | "orders" | "credits" | "analytics" | "expenses" | "advance" | "settings"
   >("billing");
   // Staff only ever land on a panel they may open; anything else falls back to their first.
   const activeTab =
@@ -305,6 +314,10 @@ export default function POSBilling() {
     { id: "1", name: "", desc: "", price: 0, qty: 1 },
   ]);
   const [orders, setOrders] = useState<CompletedOrder[]>([]);
+  const [creditDueDate, setCreditDueDate] = useState("");
+  const salesOrders = orders.filter((o) => !isUnpaidCredit(o));
+  const unpaidCredits = orders.filter(isUnpaidCredit);
+  const dueCredits = unpaidCredits.filter((o) => (o.creditDueDate || "") <= istDate());
 
   // Advance orders (partial-payment holds) — separate from real revenue.
   const [advanceOrders, setAdvanceOrders] = useState<AdvanceOrderWithRelations[]>([]);
@@ -633,6 +646,8 @@ export default function POSBilling() {
             createdAt: o.created_at,
             status: o.status === "COMPLETED" ? "Completed" : "Pending",
             prevBalance: o.prev_balance || [],
+            creditDueDate: o.credit_due_date ?? null,
+            creditPaidAt: o.credit_paid_at ? String(o.credit_paid_at) : null,
           };
         }),
       );
@@ -932,7 +947,7 @@ export default function POSBilling() {
     setAdvDeposit("");
     setAdvDeliveryDate("");
     setAdvNotes("");
-    setAdvDepositPaymentMode(paymentMode === "SPLIT" ? "CASH" : paymentMode);
+    setAdvDepositPaymentMode(paymentMode === "SPLIT" || paymentMode === "CREDIT" ? "CASH" : paymentMode);
     setShowAdvanceSaveModal(true);
   };
 
@@ -1328,6 +1343,19 @@ export default function POSBilling() {
       receivedAmount = cashReceived > 0 ? cashReceived : localGrandTotal + duesTotal;
     }
 
+    if (paymentMode === "CREDIT") {
+      if (!creditDueDate) {
+        alert("Please select a payment due date for this credit sale.");
+        return null;
+      }
+      if (includedDues.length > 0) {
+        alert("A previous balance cannot be collected on a credit sale. Untick it, or choose another payment option.");
+        return null;
+      }
+      receivedAmount = 0;
+      splitCashVal = splitGpayVal = splitCardVal = 0;
+    }
+
     // Money received covers any older balance first; the rest is for this bill.
     const settle: { advanceOrderId: string; paymentMode: OrderPaymentMode }[] = [];
     if (includedDues.length > 0) {
@@ -1403,6 +1431,7 @@ export default function POSBilling() {
         splitGpay: splitGpayVal,
         splitCard: splitCardVal,
         paymentMode: paymentMode,
+        creditDueDate: paymentMode === "CREDIT" ? creditDueDate : null,
       });
 
       // Construct mappedOrder directly in memory to respond with ZERO blocking delay
@@ -1439,6 +1468,8 @@ export default function POSBilling() {
         createdAt: new Date().toISOString(),
         status: "Completed",
         prevBalance,
+        creditDueDate: paymentMode === "CREDIT" ? creditDueDate : null,
+        creditPaidAt: null,
       };
 
       // Instantly update orders history and open the completed receipt banner
@@ -1465,6 +1496,7 @@ export default function POSBilling() {
       setApplyGST(false);
       setGstPercentage(defaultGstPct);
       setPaidDues([]);
+      setCreditDueDate("");
 
       if (settle.length > 0 || carriedDues.length > 0) fetchData();
       if (failed.length > 0) {
@@ -1575,7 +1607,11 @@ export default function POSBilling() {
       message += `*Total Collected: ₹${money(order.grandTotal + prevBalanceTotal(order.prevBalance))}*\n`;
       if (stillDue > 0) message += `*Balance Still Due: ₹${money(stillDue)}*\n`;
     }
-    message += `Payment: ${paymentSummary(order)}\n\n`;
+    message += `Payment: ${paymentSummary(order)}\n`;
+    if (isUnpaidCredit(order)) {
+      message += `*Balance Due: ₹${order.grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}*\nDue by: ${new Date(order.creditDueDate as string).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}\n`;
+    }
+    message += "\n";
     message += `${receiptEmoji} View and download your detailed digital receipt here:\n${invoiceUrl}`;
     const encodedMessage = encodeURIComponent(message);
     const cleanPhone = order.customerPhone.replace(/\D/g, "").slice(-10);
@@ -1921,7 +1957,7 @@ export default function POSBilling() {
       analyticsGstFilter === "all" ||
       (analyticsGstFilter === "gst" ? o.isGst : !o.isGst);
 
-    const analyticsFilteredOrders = orders.filter((o) => {
+    const analyticsFilteredOrders = salesOrders.filter((o) => {
       if (!passesGst(o)) return false;
       if (
         analyticsSearchPhone &&
@@ -2057,7 +2093,7 @@ export default function POSBilling() {
     sundayOfThisWeek.setDate(mondayOfThisWeek.getDate() + 6);
     sundayOfThisWeek.setHours(23, 59, 59, 999);
 
-    orders.forEach((order) => {
+    salesOrders.forEach((order) => {
       if (!passesGst(order)) return;
       if (analyticsSearchPhone) {
         const q = analyticsSearchPhone.toLowerCase();
@@ -2095,7 +2131,7 @@ export default function POSBilling() {
       "Dec",
     ];
     const monthRevenue = Array(12).fill(0);
-    orders.forEach((order) => {
+    salesOrders.forEach((order) => {
       if (!passesGst(order)) return;
       if (analyticsSearchPhone) {
         const q = analyticsSearchPhone.toLowerCase();
@@ -2115,7 +2151,7 @@ export default function POSBilling() {
     const avgMonthRevenue = totalYearRevenue / 12;
 
     // New Detailed KPI Computations based on analyticsFilteredOrders
-    const todayOrders = orders.filter((o) => {
+    const todayOrders = salesOrders.filter((o) => {
       if (!passesGst(o)) return false;
       if (analyticsSearchPhone) {
         const q = analyticsSearchPhone.toLowerCase();
@@ -2393,7 +2429,7 @@ export default function POSBilling() {
   }
 
   // Filtered orders for Order History tab
-  const historyFilteredOrders = orders.filter((order) => {
+  const historyFilteredOrders = salesOrders.filter((order) => {
     const matchId = order.id
       .toLowerCase()
       .includes(orderSearchId.toLowerCase());
@@ -2762,6 +2798,29 @@ export default function POSBilling() {
                 Order History
               </button>
               )}
+              {canSee("credits") && (
+                <button
+                  onClick={() => {
+                    setActiveTab("credits");
+                    setCompletedBillData(null);
+                    if (mainScrollRef.current) mainScrollRef.current.scrollTop = 0;
+                    window.scrollTo({ top: 0, behavior: "instant" });
+                  }}
+                  className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer ${
+                    activeTab === "credits"
+                      ? "bg-white text-[#27272A] shadow-md"
+                      : "text-white/90 hover:bg-white/20 hover:text-white"
+                  }`}
+                >
+                  <CreditCard className="w-5 h-5 shrink-0" />
+                  <span className="text-left">Outstanding Credits</span>
+                  {unpaidCredits.length > 0 && (
+                    <span className="ml-auto min-w-[22px] h-[22px] px-1.5 rounded-full text-[10px] font-black flex items-center justify-center bg-white text-[var(--accent)] border border-black/10">
+                      {unpaidCredits.length}
+                    </span>
+                  )}
+                </button>
+              )}
               {canSee("analytics") && (
                 <button
                   onClick={() => {
@@ -2870,7 +2929,19 @@ export default function POSBilling() {
           </div>
 
           {/* OFFLINE / ONLINE Toggle (only shown when billing tab is active) */}
-          {canSee("billing") && activeTab === "billing" && (
+          {canSee("credits") && activeTab !== "credits" && dueCredits.length > 0 && (
+          <button
+            onClick={() => setActiveTab("credits")}
+            className="print:hidden w-full mb-3 flex items-center justify-between gap-3 text-left bg-amber-50 border border-amber-300 rounded-xl px-4 py-2.5 text-xs font-bold text-amber-900 cursor-pointer hover:bg-amber-100"
+          >
+            <span>
+              {dueCredits.length} credit {dueCredits.length === 1 ? "bill is" : "bills are"} due or overdue · ₹
+              {dueCredits.reduce((t, o) => t + o.grandTotal, 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+            </span>
+            <span className="uppercase tracking-wider text-[10px]">View</span>
+          </button>
+        )}
+        {canSee("billing") && activeTab === "billing" && (
             <div className="flex items-center bg-[#FFFFFF]/60 border border-black/10 rounded-full p-1 shadow-sm">
               <button
                 onClick={() => setIsOnline(false)}
@@ -2999,7 +3070,21 @@ export default function POSBilling() {
                       </div>
                     ))}
 
-                <div className="flex justify-between items-center text-xs">
+                {completedBillData.paymentMode === "CREDIT" && (
+                  <div className="bg-amber-50 border border-amber-300 rounded-lg p-3 flex justify-between items-center">
+                    <span className="text-xs font-bold text-amber-900">
+                      Balance Due (on credit)
+                      <span className="block text-[10px] font-semibold">
+                        Due {new Date((completedBillData as CompletedOrder).creditDueDate || "").toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                      </span>
+                    </span>
+                    <span className="text-base font-black text-amber-900">
+                      ₹{completedBillData.grandTotal.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                )}
+
+                <div className={completedBillData.paymentMode === "CREDIT" ? "hidden" : "flex justify-between items-center text-xs"}>
                   <span className="font-semibold text-gray-600">
                     {completedBillData.paymentMode === "GPAY"
                       ? "Paid via QR / GPay"
@@ -3851,7 +3936,7 @@ export default function POSBilling() {
                         <span className="block text-[9px] font-bold text-[#000000] uppercase tracking-wider">
                           Financial Option
                         </span>
-                        <div className="grid grid-cols-4 gap-1.5">
+                        <div className="grid grid-cols-5 gap-1.5">
                           {POS_PAYMENT_MODES.map((mode) => (
                             <button
                               key={mode}
@@ -3922,7 +4007,24 @@ export default function POSBilling() {
                       )}
 
                       {/* Payment inputs — per selected method */}
-                      {paymentMode === "SPLIT" ? (
+                      {paymentMode === "CREDIT" ? (
+                        <div className="mt-2 p-3 bg-amber-50 border border-amber-300 rounded-xl space-y-2">
+                          <label htmlFor="credit-due" className="block text-[10px] font-bold uppercase tracking-wider text-amber-900">
+                            Credit sale — due date <span className="text-red-600">*</span>
+                          </label>
+                          <input
+                            id="credit-due"
+                            type="date"
+                            min={istDate()}
+                            value={creditDueDate}
+                            onChange={(e) => setCreditDueDate(e.target.value)}
+                            className="w-full bg-white border border-amber-300 rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none focus:border-[var(--accent)]"
+                          />
+                          <p className="text-[11px] font-medium text-amber-800 leading-tight">
+                            This sale is billed on credit. It shows as outstanding until marked paid, and you&apos;ll get an alert when the due date arrives.
+                          </p>
+                        </div>
+                      ) : paymentMode === "SPLIT" ? (
                         (() => {
                           const splitValues: Record<SplitMethod, number> = {
                             CASH: splitCash,
@@ -4412,6 +4514,17 @@ export default function POSBilling() {
               </div>
             </div>
           </div>
+        )}
+
+        {canSee("credits") && activeTab === "credits" && (
+          <OutstandingCredits
+            bills={orders.filter((o) => o.creditDueDate)}
+            isStaff={role === "staff"}
+            onView={(id) => setSelectedOrder(orders.find((o) => o.id === id) ?? null)}
+            onPrint={(id) => setPrintModalData({ id, type: "invoice" })}
+            onDelete={handleDeleteOrder}
+            onChanged={fetchData}
+          />
         )}
 
         {/* ── Advance Orders tab ─────────────────────────────────── */}

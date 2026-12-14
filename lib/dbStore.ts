@@ -72,6 +72,7 @@ type OrderPayload = {
   splitGpay?: number;
   splitCard?: number;
   paymentMode: PaymentMode;
+  creditDueDate?: string | null;
 };
 
 export const dbStore = {
@@ -155,7 +156,7 @@ export const dbStore = {
 
   async listOrdersWithRelations(): Promise<OrderWithRelations[]> {
     const orders = await sql`
-      SELECT o.*, COALESCE(o.bill_name, c.name) as customer_name, c.phone as customer_phone,
+      SELECT o.*, o.credit_due_date::text AS credit_due_date, COALESCE(o.bill_name, c.name) as customer_name, c.phone as customer_phone,
         CASE WHEN o.bill_name IS NULL THEN c.address ELSE o.bill_address END as customer_address
       FROM orders o
       JOIN customers c ON c.id = o.customer_id
@@ -178,7 +179,7 @@ export const dbStore = {
 
   async getOrderWithRelations(id: string): Promise<OrderWithRelations | null> {
     const orders = await sql`
-      SELECT o.*, COALESCE(o.bill_name, c.name) as customer_name, c.phone as customer_phone,
+      SELECT o.*, o.credit_due_date::text AS credit_due_date, COALESCE(o.bill_name, c.name) as customer_name, c.phone as customer_phone,
         CASE WHEN o.bill_name IS NULL THEN c.address ELSE o.bill_address END as customer_address
       FROM orders o
       JOIN customers c ON c.id = o.customer_id
@@ -192,6 +193,28 @@ export const dbStore = {
       ...(orders[0] as any),
       items: items as OrderItemRow[],
     } as OrderWithRelations;
+  },
+
+  // Records the money for a credit bill. Returns false if it was already settled.
+  async settleCredit(
+    id: string,
+    mode: PaymentMode,
+    received: number,
+    split: { cash: number; gpay: number; card: number },
+  ): Promise<boolean> {
+    const rows = await sql`
+      UPDATE orders
+      SET payment_mode = ${mode}, cash_received = ${received},
+          split_cash = ${split.cash}, split_gpay = ${split.gpay}, split_card = ${split.card},
+          credit_paid_at = now()
+      WHERE id = ${id} AND credit_due_date IS NOT NULL AND credit_paid_at IS NULL
+      RETURNING id
+    `;
+    return rows.length > 0;
+  },
+
+  async updateCreditDueDate(id: string, date: string): Promise<void> {
+    await sql`UPDATE orders SET credit_due_date = ${date}::date WHERE id = ${id} AND credit_paid_at IS NULL`;
   },
 
   async deleteOrder(id: string): Promise<void> {
@@ -322,7 +345,7 @@ export const dbStore = {
         id, customer_id, source, status, is_gst, subtotal, discount_type, discount_value,
         discount_amount, gst_percentage, gst_amount, delivery_fee, grand_total,
         cash_received, split_cash, split_gpay, split_card, payment_mode, bill_date, created_at,
-        customer_gstin, customer_business, customer_bank, bill_name, bill_address
+        customer_gstin, customer_business, customer_bank, bill_name, bill_address, credit_due_date
       ) SELECT
         COALESCE((SELECT 'INV-' || value FROM n), ${payload.orderId}::text), ${customer.id}, ${payload.source}, 'COMPLETED', ${payload.isGst},
         ${subtotalExclusive},
@@ -333,7 +356,8 @@ export const dbStore = {
         ${payload.paymentMode}, ${istDate(payload.billDate)}, now(),
         ${payload.customerGstin || null}, ${payload.customerBusiness || null},
         ${payload.customerBank ? JSON.stringify(payload.customerBank) : null}::jsonb,
-        ${payload.customerName}, ${payload.customerAddress || null}
+        ${payload.customerName}, ${payload.customerAddress || null},
+        ${payload.paymentMode === 'CREDIT' ? payload.creditDueDate ?? null : null}::date
       RETURNING id
     `) as { id: string }[];
     const orderId = inserted[0].id;

@@ -11,7 +11,7 @@ import { sql } from './db';
  * Adding a migration: append statements to `migrations()` and bump
  * SCHEMA_VERSION. Statements must stay idempotent (IF NOT EXISTS etc.).
  */
-const SCHEMA_VERSION = 13;
+const SCHEMA_VERSION = 14;
 
 const migrations = () => [
   sql`
@@ -92,7 +92,7 @@ const migrations = () => [
   sql`ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_payment_mode_check`,
   sql`
     ALTER TABLE orders ADD CONSTRAINT orders_payment_mode_check
-    CHECK (payment_mode IN ('CASH', 'GPAY', 'CARD', 'SPLIT'))
+    CHECK (payment_mode IN ('CASH', 'GPAY', 'CARD', 'SPLIT', 'CREDIT'))
   `,
   sql`ALTER TABLE advance_orders DROP CONSTRAINT IF EXISTS advance_orders_deposit_payment_mode_check`,
   sql`
@@ -149,6 +149,22 @@ const migrations = () => [
       SELECT DISTINCT trim(category) FROM expenses WHERE trim(category) <> ''
     ) seed
     ON CONFLICT DO NOTHING
+  `,
+
+  // v14: sales on credit, and the Outstanding Credits panel for staff who bill.
+  sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS credit_due_date DATE`,
+  sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS credit_paid_at TIMESTAMPTZ`,
+  // Guarded by the old version number, so a panel an admin later unticks stays off.
+  sql`
+    UPDATE staff SET pos_panels = array_append(pos_panels, 'credits')
+    WHERE 'billing' = ANY(pos_panels) AND NOT 'credits' = ANY(pos_panels)
+      AND COALESCE((SELECT value::int FROM app_meta WHERE key = 'schema_version'), 0) < 14
+  `,
+  sql`
+    UPDATE app_meta SET value = (value::jsonb || '["credits"]'::jsonb)::text
+    WHERE key = 'staff_default_panels' AND value::jsonb @> '["billing"]'::jsonb
+      AND NOT value::jsonb @> '["credits"]'::jsonb
+      AND COALESCE((SELECT value::int FROM app_meta WHERE key = 'schema_version'), 0) < 14
   `,
 
   // v9: running document numbers, shop website and customer GSTIN.

@@ -74,8 +74,14 @@ export default async function InvoicePage({
   const prevOwedNum = prevDuesNum - prevPaidNum;
   const receivedNum = cashReceivedNum + prevPaidNum;
 
-  const paymentLabel =
-    order.payment_mode === "SPLIT"
+  const creditOwed = order.payment_mode === "CREDIT";
+  const creditDue = order.credit_due_date
+    ? new Date(order.credit_due_date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })
+    : "";
+
+  const paymentLabel = creditOwed
+    ? "Credit (Unpaid)"
+    : order.payment_mode === "SPLIT"
       ? `Split · ${splitParts.map(([label]) => label).join(" + ")}`
       : order.payment_mode === "GPAY"
         ? "QR / GPay"
@@ -324,8 +330,8 @@ export default async function InvoicePage({
                 <span>{deliveryFeeNum.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
               </div>
             )}
-            <div className="flex justify-between text-[14px] font-black mt-2 pt-1 border-t border-dashed border-black/40">
-              <span>TOTAL:</span>
+            <div className={`flex justify-between mt-2 pt-1 border-t border-dashed border-black/40 ${prevDuesNum > 0 ? "font-bold" : "text-[16px] font-black"}`}>
+              <span>{prevDuesNum > 0 ? "TOTAL:" : "AMOUNT PAYABLE:"}</span>
               <span>₹{grandTotalNum.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
             </div>
             {prevDues.map((d) => (
@@ -335,8 +341,8 @@ export default async function InvoicePage({
               </div>
             ))}
             {prevDuesNum > 0 && (
-              <div className="flex justify-between font-black">
-                <span>TOTAL PAYABLE:</span>
+              <div className="flex justify-between text-[16px] font-black">
+                <span>AMOUNT PAYABLE:</span>
                 <span>₹{inr(grandTotalNum + prevDuesNum)}</span>
               </div>
             )}
@@ -349,6 +355,12 @@ export default async function InvoicePage({
           </div>
           <div className="text-[10px] space-y-1 mb-3">
             <p className="font-semibold text-center">{paymentLabel}</p>
+            {creditOwed && (
+              <div className="flex justify-between font-bold">
+                <span>Balance due by {creditDue}:</span>
+                <span>{inr(grandTotalNum)}</span>
+              </div>
+            )}
             {order.payment_mode === "SPLIT" &&
               splitParts.map(([label, amt]) => (
                 <div key={label} className="flex justify-between">
@@ -507,28 +519,25 @@ export default async function InvoicePage({
                   </div>
                 )}
                 <div className="flex justify-between items-baseline pt-1.5 mt-1 border-t border-zinc-400">
-                  <span className="text-[14px] font-extrabold">Total</span>
-                  <span className="font-mono text-[18px] font-extrabold text-[var(--accent)]">₹{inr(grandTotalNum)}</span>
+                  <span className="text-[13px] font-bold">Total</span>
+                  <span className="font-mono text-[14px] font-bold">₹{inr(grandTotalNum)}</span>
                 </div>
-              </div>
-            </div>
-
-            <div className="px-2.5 py-1.5 border-t border-zinc-400">
-              <span className="text-zinc-600">Total amount (in words): </span>
-              <span className="font-semibold">INR {numberToWords(grandTotalNum)}.</span>
-            </div>
-            <div className="flex justify-end border-t border-zinc-400">
-              <div className="w-full sm:w-[300px] px-2.5 py-1.5 sm:border-l border-zinc-400">
                 {prevDues.map((d) => (
                   <div key={d.advanceId} className="flex justify-between gap-2">
                     <span>Previous Balance ({d.advanceId}){d.paid === false ? " – Due" : " – Paid"}</span>
                     <span className="font-mono">₹{inr(Number(d.amount))}</span>
                   </div>
                 ))}
-                <div className="flex justify-between font-bold">
-                  <span>Amount Payable:</span>
-                  <span className="font-mono">₹{inr(grandTotalNum + prevDuesNum)}</span>
+                <div className="flex justify-between items-baseline pt-1.5 mt-1 border-t border-zinc-400 text-[var(--accent)]">
+                  <span className="text-[17px] font-black">Amount Payable</span>
+                  <span className="font-mono text-[24px] font-black">₹{inr(grandTotalNum + prevDuesNum)}</span>
                 </div>
+                {creditOwed && (
+                  <div className="flex justify-between font-bold text-[#B91C1C]">
+                    <span>On Credit, Due {creditDue}:</span>
+                    <span className="font-mono">₹{inr(grandTotalNum)}</span>
+                  </div>
+                )}
                 {prevOwedNum > 0 && (
                   <div className="flex justify-between font-bold text-[#B91C1C]">
                     <span>Balance Due:</span>
@@ -538,6 +547,10 @@ export default async function InvoicePage({
               </div>
             </div>
 
+            <div className="px-2.5 py-1.5 border-t border-zinc-400">
+              <span className="text-zinc-600">Total amount (in words): </span>
+              <span className="font-semibold">INR {numberToWords(grandTotalNum)}.</span>
+            </div>
             <DocFooter
               shop={shop}
               customerBank={order.customer_bank}

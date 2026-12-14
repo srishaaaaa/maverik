@@ -37,10 +37,13 @@ type Props = {
   onPrint: (id: string) => void;
   onDelete: (id: string) => void;
   onChanged: () => Promise<void> | void;
+  /** A bill was just marked as paid. */
+  onSettled: (id: string, mode: Mode, split: Split) => void;
 };
 
 type Period = "all" | "today" | "week" | "month" | "year" | "custom";
 type Mode = "CASH" | "GPAY" | "CARD" | "SPLIT";
+type Split = { cash: number; gpay: number; card: number };
 
 const MODE_LABEL: Record<Mode, string> = { CASH: "Cash", GPAY: "QR / GPay", CARD: "Card", SPLIT: "Split" };
 
@@ -74,7 +77,7 @@ const inputCls =
 const labelCls = "block text-[9px] font-bold text-black uppercase tracking-wider mb-1";
 const iconBtn = "w-8 h-8 rounded-md flex items-center justify-center hover:brightness-95 cursor-pointer shrink-0";
 
-export default function OutstandingCredits({ bills, isStaff, onView, onPrint, onDelete, onChanged }: Props) {
+export default function OutstandingCredits({ bills, isStaff, onView, onPrint, onDelete, onChanged, onSettled }: Props) {
   const [view, setView] = useState<"outstanding" | "settled">("outstanding");
   const [qId, setQId] = useState("");
   const [qName, setQName] = useState("");
@@ -354,11 +357,11 @@ export default function OutstandingCredits({ bills, isStaff, onView, onPrint, on
         <SettleModal
           bill={settling}
           onClose={() => setSettling(null)}
-          onDone={async () => {
+          onDone={async (mode, split) => {
             const id = settling.id;
             setSettling(null);
+            onSettled(id, mode, split);
             await onChanged();
-            onView(id);
           }}
         />
       )}
@@ -366,7 +369,7 @@ export default function OutstandingCredits({ bills, isStaff, onView, onPrint, on
   );
 }
 
-function SettleModal({ bill, onClose, onDone }: { bill: CreditBill; onClose: () => void; onDone: () => Promise<void> }) {
+function SettleModal({ bill, onClose, onDone }: { bill: CreditBill; onClose: () => void; onDone: (mode: Mode, split: Split) => Promise<void> }) {
   const [mode, setMode] = useState<Mode>("CASH");
   const [parts, setParts] = useState({ cash: "", gpay: "", card: "" });
   const [busy, setBusy] = useState(false);
@@ -380,13 +383,13 @@ function SettleModal({ bill, onClose, onDone }: { bill: CreditBill; onClose: () 
     setBusy(true);
     setError("");
     try {
-      const result = await settleCredit(bill.id, mode, {
-        cash: Number(parts.cash) || 0,
-        gpay: Number(parts.gpay) || 0,
-        card: Number(parts.card) || 0,
-      });
+      const split =
+        mode === "SPLIT"
+          ? { cash: Number(parts.cash) || 0, gpay: Number(parts.gpay) || 0, card: Number(parts.card) || 0 }
+          : { cash: 0, gpay: 0, card: 0 };
+      const result = await settleCredit(bill.id, mode, split);
       if (!result.ok) return setError(result.error);
-      await onDone();
+      await onDone(mode, split);
     } catch (err) {
       console.error("Could not settle credit:", err);
       setError("Could not record the payment. Check your connection and try again.");

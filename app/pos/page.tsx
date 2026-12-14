@@ -2983,7 +2983,10 @@ export default function POSBilling() {
                   </p>
                 </div>
                 <button
-                  onClick={() => setCompletedBillData(null)}
+                  onClick={() => {
+                    setCompletedBillData(null);
+                    if (canSee("billing")) setActiveTab("billing");
+                  }}
                   className="bg-black hover:bg-black/80 text-white px-3.5 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -3163,7 +3166,10 @@ export default function POSBilling() {
                   WhatsApp Invoice
                 </button>
                 <button
-                  onClick={() => setCompletedBillData(null)}
+                  onClick={() => {
+                    setCompletedBillData(null);
+                    if (canSee("billing")) setActiveTab("billing");
+                  }}
                   className="bg-black hover:bg-black/80 text-white py-2.5 px-3 rounded-lg font-bold text-[10px] uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -4524,6 +4530,20 @@ export default function POSBilling() {
             onPrint={(id) => setPrintModalData({ id, type: "invoice" })}
             onDelete={handleDeleteOrder}
             onChanged={fetchData}
+            onSettled={(id, mode, split) => {
+              const bill = orders.find((o) => o.id === id);
+              if (!bill) return;
+              // The same "Bill Generated" popup as a normal sale, now showing how it was paid.
+              setCompletedBillData({
+                ...bill,
+                paymentMode: mode,
+                cashReceived: bill.grandTotal,
+                splitCash: split.cash,
+                splitGpay: split.gpay,
+                splitCard: split.card,
+                creditPaidAt: new Date().toISOString(),
+              } as any);
+            }}
           />
         )}
 

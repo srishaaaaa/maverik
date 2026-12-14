@@ -381,7 +381,7 @@ export default async function InvoicePage({
               </div>
             )}
             <div className="border-b border-dashed border-black/20 pb-2 mb-2" />
-            <p className="text-[9px] uppercase tracking-wider text-center text-gray-700">{numberToWords(grandTotalNum)}</p>
+            <p className="text-[9px] uppercase tracking-wider text-center text-gray-700">{numberToWords(grandTotalNum + prevDuesNum)}</p>
           </div>
           <div className="text-[11px] text-center pt-2 font-semibold italic">
             Thank you for your business!
@@ -548,8 +548,8 @@ export default async function InvoicePage({
             </div>
 
             <div className="px-2.5 py-1.5 border-t border-zinc-400">
-              <span className="text-zinc-600">Total amount (in words): </span>
-              <span className="font-semibold">INR {numberToWords(grandTotalNum)}.</span>
+              <span className="text-zinc-600">Amount payable (in words): </span>
+              <span className="font-semibold">INR {numberToWords(grandTotalNum + prevDuesNum)}.</span>
             </div>
             <DocFooter
               shop={shop}

@@ -397,7 +397,7 @@ export default async function InvoicePage({
                 ["Invoice #", order.id],
                 ["Invoice Date", formattedDate],
                 ["Place of Supply", placeOfSupply(shop.gstin)],
-                ["Due Date", formattedDate],
+                ["Due Date", creditDue || formattedDate],
               ]}
               customer={{
                 name: order.customer_name,

@@ -18,7 +18,7 @@ export type Customer = {
 /** GPAY is shown as "QR / GPay". SPLIT spreads the bill across any of the other three. */
 export type PaymentMode = 'CASH' | 'GPAY' | 'CARD' | 'SPLIT' | 'CREDIT';
 
-/** An advance order's balance that was collected along with a later bill. */
+/** An older balance (advance order or credit bill) shown on, or collected with, a later bill. */
 export type PrevBalance = {
   advanceId: string;
   invoiceId: string; // the invoice created for the advance order ('' while still due)

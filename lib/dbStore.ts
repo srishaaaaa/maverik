@@ -615,6 +615,19 @@ export const dbStore = {
 
     for (const { advanceOrderId, paymentMode } of settle) {
       try {
+        // An earlier credit bill is simply marked paid; it already has its invoice.
+        const credit = await this.getOrderWithRelations(advanceOrderId);
+        if (credit?.credit_due_date) {
+          if (credit.customer_phone !== payload.customerPhone) {
+            throw new Error('Credit bill does not belong to this customer');
+          }
+          const owed = round2(Number(credit.grand_total));
+          if (!(await this.settleCredit(advanceOrderId, paymentMode, owed, { cash: 0, gpay: 0, card: 0 }))) {
+            throw new Error('Credit bill is already paid');
+          }
+          prevBalance.push({ advanceId: advanceOrderId, invoiceId: advanceOrderId, amount: owed, mode: paymentMode, paid: true });
+          continue;
+        }
         const advance = await this.getAdvanceOrder(advanceOrderId);
         if (!advance || advance.customer_phone !== payload.customerPhone) {
           throw new Error('Advance order does not belong to this customer');
@@ -641,6 +654,13 @@ export const dbStore = {
 
     // Balances not paid today still print on the bill as due; the advance order stays open.
     for (const advanceId of carry) {
+      const credit = await this.getOrderWithRelations(advanceId);
+      if (credit?.credit_due_date) {
+        if (credit.customer_phone === payload.customerPhone && !credit.credit_paid_at) {
+          prevBalance.push({ advanceId, invoiceId: '', amount: round2(Number(credit.grand_total)), mode: payload.paymentMode, paid: false });
+        }
+        continue;
+      }
       const advance = await this.getAdvanceOrder(advanceId);
       if (!advance || advance.customer_phone !== payload.customerPhone) continue;
       if (advance.status !== 'PENDING' && advance.status !== 'READY') continue;

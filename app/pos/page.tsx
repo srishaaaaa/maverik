@@ -898,18 +898,23 @@ export default function POSBilling() {
     applyGST && gstPercentage > 0 ? taxableValue * (gstPercentage / 100) : 0;
   const grandTotal = taxableValue + gstAmount + deliveryFee;
 
-  // Unpaid balance on this mobile number's open advance orders. Every one is
-  // printed on the bill; the ticked ones are paid now, the rest stay due.
+  // What this mobile number still owes: open advance orders and unpaid credit
+  // bills. Every one is printed on the bill; the ticked ones are paid now.
   const [paidDues, setPaidDues] = useState<string[]>([]);
   const customerDues =
     customerPhone.length === 10
-      ? advanceOrders
-          .filter((a) => (a.status === "PENDING" || a.status === "READY") && a.customer_phone === customerPhone)
-          .map((a) => ({
-            id: a.id,
-            amount: Math.round((Number(a.total_amount) - Number(a.deposit_amount)) * 100) / 100,
-          }))
-          .filter((d) => d.amount > 0)
+      ? [
+          ...advanceOrders
+            .filter((a) => (a.status === "PENDING" || a.status === "READY") && a.customer_phone === customerPhone)
+            .map((a) => ({
+              id: a.id,
+              amount: Math.round((Number(a.total_amount) - Number(a.deposit_amount)) * 100) / 100,
+              kind: "Advance",
+            })),
+          ...unpaidCredits
+            .filter((o) => o.customerPhone === customerPhone)
+            .map((o) => ({ id: o.id, amount: o.grandTotal, kind: "Credit bill" })),
+        ].filter((d) => d.amount > 0)
       : [];
   const includedDues = customerDues.filter((d) => paidDues.includes(d.id));
   const carriedDues = customerDues.filter((d) => !paidDues.includes(d.id));
@@ -1501,7 +1506,7 @@ export default function POSBilling() {
       if (settle.length > 0 || carriedDues.length > 0) fetchData();
       if (failed.length > 0) {
         alert(
-          `The bill is saved, but the balance for ${failed.join(", ")} was not recorded. Collect it from Advance Orders.`,
+          `The bill is saved, but the balance for ${failed.join(", ")} was not recorded. Collect it from Advance Orders or Outstanding Credits.`,
         );
       }
       return mappedOrder;
@@ -2429,7 +2434,7 @@ export default function POSBilling() {
   }
 
   // Filtered orders for Order History tab
-  const historyFilteredOrders = salesOrders.filter((order) => {
+const historyFilteredOrders = salesOrders.filter((order) => {
     const matchId = order.id
       .toLowerCase()
       .includes(orderSearchId.toLowerCase());
@@ -2929,7 +2934,7 @@ export default function POSBilling() {
           </div>
 
           {/* OFFLINE / ONLINE Toggle (only shown when billing tab is active) */}
-          {canSee("credits") && activeTab !== "credits" && dueCredits.length > 0 && (
+          {canSee("credits") && activeTab !== "credits" && activeTab !== "orders" && dueCredits.length > 0 && (
           <button
             onClick={() => setActiveTab("credits")}
             className="print:hidden w-full mb-3 flex items-center justify-between gap-3 text-left bg-amber-50 border border-amber-300 rounded-xl px-4 py-2.5 text-xs font-bold text-amber-900 cursor-pointer hover:bg-amber-100"
@@ -3990,12 +3995,17 @@ export default function POSBilling() {
                                   )
                                 }
                               />
-                              <span className="flex-1">{d.id}</span>
+                              <span className="flex-1">
+                                {d.id}
+                                <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-200 text-amber-900 text-[8px] font-black uppercase tracking-wider align-middle">
+                                  {d.kind} · Pending
+                                </span>
+                              </span>
                               <span>₹{d.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
                             </label>
                           ))}
                           <p className="text-[10px] font-semibold text-[#92400E]">
-                            All of these print on the bill. Tick one only if it is paid now; that marks the advance order Completed. Unticked ones stay due.
+                            All of these print on the bill. Tick one only if it is paid now; that marks it paid. Unticked ones stay pending.
                           </p>
                           <div className="flex justify-between items-center pt-2 border-t border-[#F59E0B]/50 text-sm font-black text-[#000000] uppercase tracking-wider">
                             <span>To Collect Now</span>

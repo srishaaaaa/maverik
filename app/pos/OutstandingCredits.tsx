@@ -176,9 +176,9 @@ export default function OutstandingCredits({ bills, isStaff, onView, onViewInvoi
           <h2 className="text-[28px] font-black text-black tracking-tight whitespace-nowrap">Outstanding Credits</h2>
           <p className="text-xs text-black font-semibold mt-1">Track credit bills, payment dues and settlements</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 w-full lg:w-auto">
           <div className="flex flex-wrap items-center bg-white border border-black/10 rounded-xl p-1 gap-1">
-            <span className="text-[9px] font-bold uppercase tracking-wider px-2">Period:</span>
+            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5">Period:</span>
             {(["all", "today", "week", "month", "year"] as const).map((p) => (
               <button
                 key={p}
@@ -187,7 +187,7 @@ export default function OutstandingCredits({ bills, isStaff, onView, onViewInvoi
                   setFrom("");
                   setTo("");
                 }}
-                className={`px-3 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider cursor-pointer whitespace-nowrap ${
                   period === p ? "bg-[var(--accent)] text-[var(--accent-on)] shadow-sm" : "text-black hover:bg-black/5"
                 }`}
               >
@@ -195,7 +195,7 @@ export default function OutstandingCredits({ bills, isStaff, onView, onViewInvoi
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center bg-white border border-black/10 rounded-xl px-3 py-1.5 gap-2">
+          <div className="flex items-center bg-white border border-black/10 rounded-xl px-2.5 py-1.5 gap-2 shrink-0">
             {(
               [
                 ["From", from, setFrom],
@@ -211,7 +211,7 @@ export default function OutstandingCredits({ bills, isStaff, onView, onViewInvoi
                     setPeriod("custom");
                     set(e.target.value);
                   }}
-                  className="text-xs font-bold bg-transparent border-none outline-none cursor-pointer w-[115px]"
+                  className="text-xs font-bold bg-transparent border-none outline-none cursor-pointer w-[108px]"
                 />
               </label>
             ))}
@@ -219,7 +219,7 @@ export default function OutstandingCredits({ bills, isStaff, onView, onViewInvoi
           {!isStaff && (
             <button
               onClick={exportCsv}
-              className="flex items-center gap-1.5 px-4 py-2 border-2 border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-on)] rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-2 shrink-0 whitespace-nowrap border-2 border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-on)] rounded-xl text-xs font-black uppercase tracking-wider cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               Export CSV

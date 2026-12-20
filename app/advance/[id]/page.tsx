@@ -182,8 +182,9 @@ export default async function AdvanceReceiptPage({
         }
       `}</style>
 
-      {!isEmbed && (
-        <div className="w-full max-w-[760px] mb-4 print:hidden">
+      {/* Customers see only the receipt; the print window just triggers printing. */}
+      {autoPrint && !isEmbed && (
+        <div className="hidden">
           <AdvanceReceiptActions
             advanceId={advance.id}
             customerName={advance.customer_name}

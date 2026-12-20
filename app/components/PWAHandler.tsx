@@ -87,7 +87,7 @@ export default function PWAHandler({
   };
 
   // Hide on invoice pages, if already installed/not installable, or if user is authorized (in dashboard)
-  if (isInstalled || !isInstallable || pathname?.startsWith("/invoice") || isAuthorized) return null;
+  if (isInstalled || !isInstallable || pathname?.startsWith("/invoice") || pathname?.startsWith("/advance") || isAuthorized) return null;
 
   return (
     <div className="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:bottom-4 z-50 bg-[#000000] text-white p-2.5 sm:p-4 rounded-2xl shadow-2xl border-2 border-[var(--accent)] flex items-center gap-2.5 sm:gap-3 animate-in slide-in-from-bottom-5 duration-300 w-auto sm:max-w-[360px] print:hidden">

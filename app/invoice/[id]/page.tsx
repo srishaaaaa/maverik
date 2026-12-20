@@ -219,9 +219,10 @@ export default async function InvoicePage({
         }
       `}</style>
 
-      {/* Top Action Toolbar (Hidden in print and embed) */}
-      {!isEmbed && (
-        <div className="w-full max-w-[760px] mb-4 print:hidden">
+      {/* The customer's link shows only the bill. The print window still needs this
+          to open the print dialog, but nothing of it is shown. */}
+      {isPrint && !isEmbed && (
+        <div className="hidden">
           <InvoiceActions
             orderId={order.id}
             customerName={order.customer_name}
@@ -336,7 +337,7 @@ export default async function InvoicePage({
             </div>
             {prevDues.map((d) => (
               <div key={d.advanceId} className="flex justify-between">
-                <span>Prev. balance ({d.advanceId}){d.paid === false ? " DUE" : ""}:</span>
+                <span>Prev. balance ({d.advanceId}){d.paid === false ? " DUE" : " PAID"}:</span>
                 <span>{inr(Number(d.amount))}</span>
               </div>
             ))}

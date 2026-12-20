@@ -12,6 +12,9 @@ import {
   Camera,
   Printer,
   Hash,
+  Globe,
+  Landmark,
+  Percent,
   ImageIcon,
   Upload,
   Trash2,
@@ -130,7 +133,7 @@ function TextField({
           inputMode={inputMode}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className={`${inputCls} ${icon ? "pl-9" : ""} ${mono ? "font-mono" : ""}`}
+          className={`${inputCls} ${icon ? "pl-9" : ""} ${mono ? "font-mono placeholder:font-sans" : ""}`}
         />
       </div>
     </div>
@@ -438,7 +441,12 @@ export default function SettingsPanel({
             <Store className="w-4 h-4" /> Shop Profile
           </h3>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 grid-flow-row-dense gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 grid-flow-row-dense gap-x-4 gap-y-4 items-end">
+            <div className="sm:col-span-2 xl:col-span-4 flex items-center gap-3 pt-1">
+              <span className="text-[10px] font-black uppercase tracking-widest text-[#000000]/60 whitespace-nowrap">Shop</span>
+              
+              <span className="h-px flex-1 bg-[#000000]/10" />
+            </div>
             <TextField
               id="set-owner"
               label="Shop Owner Name"
@@ -458,11 +466,27 @@ export default function SettingsPanel({
             <TextField
               id="set-tagline"
               label="Tagline / Sub-heading"
+              icon={<FileText className="w-3.5 h-3.5" />}
               value={form.tagline}
               placeholder="A short line under your shop name"
               onChange={(v) => setField("tagline", v)}
               className="sm:col-span-2"
             />
+            <TextAreaField
+              id="set-services"
+              rows={1}
+              label="Catalogue Headline / Services"
+              icon={<Printer className="w-3.5 h-3.5" />}
+              value={form.services}
+              placeholder="What you sell, separated by •"
+              onChange={(v) => setField("services", v)}
+              className="sm:col-span-2 xl:col-span-4"
+            />
+            <div className="sm:col-span-2 xl:col-span-4 flex items-center gap-3 mt-3 pt-1">
+              <span className="text-[10px] font-black uppercase tracking-widest text-[#000000]/60 whitespace-nowrap">Contact</span>
+              
+              <span className="h-px flex-1 bg-[#000000]/10" />
+            </div>
             <TextField
               id="set-phone"
               label="Contact Number"
@@ -493,6 +517,7 @@ export default function SettingsPanel({
             <TextField
               id="set-location"
               label="City / Location"
+              icon={<MapPin className="w-3.5 h-3.5" />}
               value={form.location}
               placeholder="Tiruppur, Tamil Nadu"
               onChange={(v) => setField("location", v)}
@@ -510,23 +535,25 @@ export default function SettingsPanel({
               label="Instagram ID"
               icon={<Camera className="w-3.5 h-3.5" />}
               value={form.instagram_url}
-              placeholder="yourhandle or full profile link"
+              placeholder="Handle or profile link"
               onChange={(v) => setField("instagram_url", v)}
-              className="sm:col-span-2"
-            />
-            <TextAreaField
-              id="set-services"
-              rows={1}
-              label="Catalogue Headline / Services"
-              icon={<Printer className="w-3.5 h-3.5" />}
-              value={form.services}
-              placeholder="What you sell, separated by •"
-              onChange={(v) => setField("services", v)}
-              className="sm:col-span-2"
             />
             <TextField
+              id="set-website"
+              label="Website (on invoices)"
+              icon={<Globe className="w-3.5 h-3.5" />}
+              value={form.website}
+              placeholder="Optional"
+              onChange={(v) => setField("website", v)}
+            />
+            <div className="sm:col-span-2 xl:col-span-4 flex items-center gap-3 mt-3 pt-1">
+              <span className="text-[10px] font-black uppercase tracking-widest text-[#000000]/60 whitespace-nowrap">Tax & Invoice Numbers</span>
+              <span className="text-[10px] font-semibold text-[#000000]/40 whitespace-nowrap hidden sm:inline">Shown on GST invoices</span>
+              <span className="h-px flex-1 bg-[#000000]/10" />
+            </div>
+            <TextField
               id="set-gstin"
-              label="GSTIN (on GST invoices)"
+              label="GSTIN"
               icon={<Hash className="w-3.5 h-3.5" />}
               value={form.gstin}
               placeholder="Optional"
@@ -535,17 +562,17 @@ export default function SettingsPanel({
             />
             <TextField
               id="set-hsn"
-              label="HSN / SAC Code (on GST invoices)"
+              label="HSN / SAC Code"
               icon={<Hash className="w-3.5 h-3.5" />}
               value={form.hsn_code}
-              placeholder="Optional — leave blank to hide"
+              placeholder="Optional"
               mono
               onChange={(v) => setField("hsn_code", v)}
             />
             <TextField
               id="set-default-gst"
-              label="Default GST % (new GST invoices)"
-              icon={<Hash className="w-3.5 h-3.5" />}
+              label="Default GST %"
+              icon={<Percent className="w-3.5 h-3.5" />}
               value={gstDraft}
               placeholder="18"
               mono
@@ -556,17 +583,8 @@ export default function SettingsPanel({
               }}
             />
             <TextField
-              id="set-website"
-              className="xl:col-span-2"
-              label="Website (on invoices)"
-              icon={<Hash className="w-3.5 h-3.5" />}
-              value={form.website}
-              placeholder="Optional"
-              onChange={(v) => setField("website", v)}
-            />
-            <TextField
               id="set-invoice-start"
-              label="Tax Invoice Number Starts At (INV-…)"
+              label="Tax Invoice No. Starts At"
               icon={<Hash className="w-3.5 h-3.5" />}
               value={form.invoice_start_no ? String(form.invoice_start_no) : ""}
               placeholder="1"
@@ -574,12 +592,17 @@ export default function SettingsPanel({
               inputMode="numeric"
               onChange={(v) => setField("invoice_start_no", Number(v.replace(/\D/g, "").slice(0, 9)))}
             />
+            <div className="sm:col-span-2 xl:col-span-4 flex items-center gap-3 mt-3 pt-1">
+              <span className="text-[10px] font-black uppercase tracking-widest text-[#000000]/60 whitespace-nowrap">Bank Details</span>
+              <span className="text-[10px] font-semibold text-[#000000]/40 whitespace-nowrap hidden sm:inline">On A4 invoices. Leave blank to hide</span>
+              <span className="h-px flex-1 bg-[#000000]/10" />
+            </div>
             <TextField
               id="set-bank-name"
-              label="Bank Name (on A4 invoices)"
-              icon={<Hash className="w-3.5 h-3.5" />}
+              label="Bank Name"
+              icon={<Landmark className="w-3.5 h-3.5" />}
               value={form.bank_name}
-              placeholder="Optional — leave blank to hide bank details"
+              placeholder="Optional"
               onChange={(v) => setField("bank_name", v)}
             />
             <TextField
@@ -604,13 +627,17 @@ export default function SettingsPanel({
             <TextField
               id="set-bank-branch"
               label="Bank Branch"
-              icon={<Hash className="w-3.5 h-3.5" />}
+              icon={<Landmark className="w-3.5 h-3.5" />}
               value={form.bank_branch}
               placeholder="Optional"
               onChange={(v) => setField("bank_branch", v)}
             />
+            <div className="sm:col-span-2 xl:col-span-4 flex items-center gap-3 mt-3 pt-1">
+              <span className="text-[10px] font-black uppercase tracking-widest text-[#000000]/60 whitespace-nowrap">Invoice Options</span>
+              
+              <span className="h-px flex-1 bg-[#000000]/10" />
+            </div>
             <div className="sm:col-span-2 xl:col-span-4 border border-[#000000]/10 rounded-xl p-3.5 grid grid-cols-1 lg:grid-cols-2 gap-3 items-end">
-              <p className={`${labelCls} lg:col-span-2`}>Invoice Fields</p>
               <div>
                 <p className="text-xs font-semibold text-[#000000]">Customer details on bills</p>
               <label className="mt-1.5 flex items-center gap-2.5 cursor-pointer min-h-[38px]">

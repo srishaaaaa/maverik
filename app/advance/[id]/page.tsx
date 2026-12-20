@@ -2,6 +2,7 @@ import { dbStore } from "@/lib/dbStore";
 import { getShopSettings, formatPhone } from "@/lib/shopSettings";
 import { ArrowLeft, FileText } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AdvanceReceiptActions } from "./AdvanceReceiptActions";
 import { advanceCharges } from "@/lib/advanceCharges";
 import { numberToWords } from "@/lib/numberToWords";
@@ -27,6 +28,14 @@ export default async function AdvanceReceiptPage({
   const shopPhone = formatPhone(shop.phone);
 
   if (!advance) {
+    // A deposit renumbered to DEP-nn: send old links to its new number.
+    const renumbered = await dbStore.renumberedInvoice(id);
+    if (renumbered) {
+      const query = new URLSearchParams(
+        Object.entries(resolvedSearchParams).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])),
+      ).toString();
+      redirect(`/advance/${encodeURIComponent(renumbered)}${query ? "?" + query : ""}`);
+    }
     return (
       <div className="min-h-screen bg-zinc-50 flex flex-col items-center justify-center p-6 text-center font-sans text-zinc-800">
         <div className="w-12 h-12 rounded-lg border border-zinc-200 bg-white flex items-center justify-center mb-3 text-zinc-500 shadow-xs">

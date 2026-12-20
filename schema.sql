@@ -129,7 +129,7 @@ CREATE INDEX IF NOT EXISTS idx_advance_status   ON advance_orders (status);
 
 CREATE TABLE IF NOT EXISTS advance_order_items (
   id               TEXT PRIMARY KEY,
-  advance_order_id TEXT NOT NULL REFERENCES advance_orders (id) ON DELETE CASCADE,
+  advance_order_id TEXT NOT NULL REFERENCES advance_orders (id) ON DELETE CASCADE ON UPDATE CASCADE,
   snapshot_name    TEXT NOT NULL,
   snapshot_desc    TEXT,
   snapshot_price   NUMERIC NOT NULL DEFAULT 0,

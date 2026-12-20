@@ -12,6 +12,7 @@ import {
   Camera,
   Printer,
   Hash,
+  RotateCcw,
   Globe,
   Landmark,
   Percent,
@@ -397,373 +398,204 @@ export default function SettingsPanel({
 
   const logoPreview = form.logo_data_url || "/logo.png";
 
+  const resetForm = () => {
+    setForm(shop);
+    setGstDraft(String(shop.default_gst_pct));
+    setStatus(null);
+  };
+
   return (
     <div className="flex-1 flex flex-col max-w-[1400px] mx-auto w-full pb-8 pr-2 animate-in fade-in duration-300 gap-6">
-      <div className="bg-[#FFFFFF] border border-[#000000]/10 rounded-2xl px-5 py-4 flex items-center gap-3 shadow-sm">
-        <div className="w-9 h-9 rounded-xl bg-[var(--accent)] text-white flex items-center justify-center shrink-0">
-          <Settings2 className="w-5 h-5" />
-        </div>
+      {/* Header: title on the left, Reset / Save on the right */}
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
-          <h2 className="text-sm font-black text-[#000000] uppercase tracking-tight">
-            Shop Settings
-          </h2>
-          <p className="text-[10px] text-[#000000]/50 font-semibold">
-            Update the shop profile, logo, login passcodes and staff access. Catalogue items are
-            added from the Billing Panel (Add To Catalog).
+          <h2 className="text-[28px] font-black text-[#000000] tracking-tight leading-tight">Shop Settings</h2>
+          <p className="text-sm font-medium text-[#000000]/60 mt-1">
+            Shop profile used across invoices, receipts and the app header.
           </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 sm:justify-end">
+          {status && (
+            <span
+              className={`inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider ${
+                status.tone === "ok" ? "text-[#15803D]" : "text-[#B91C1C]"
+              }`}
+            >
+              {status.tone === "ok" ? <Check className="w-3.5 h-3.5" /> : <AlertCircle className="w-3.5 h-3.5" />}
+              {status.text}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={resetForm}
+            className="inline-flex items-center gap-2 border-2 border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-on)] text-xs font-black uppercase tracking-wider px-5 py-2.5 rounded-xl cursor-pointer transition-colors"
+          >
+            <RotateCcw className="w-4 h-4" /> Reset
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={isSaving}
+            className="inline-flex items-center gap-2 bg-[var(--accent)] hover:bg-[var(--accent-strong)] disabled:opacity-50 text-[var(--accent-on)] text-xs font-black uppercase tracking-wider px-5 py-2.5 rounded-xl cursor-pointer transition-colors"
+          >
+            {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            {isSaving ? "Saving..." : "Save Settings"}
+          </button>
         </div>
       </div>
 
+      {/* Two independent columns of cards: each column stacks with one even gap, so nothing leaves holes. */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
-        {/* Full-width cards, so no card leaves a gap beside a taller one. */}
-        <div className="order-2 xl:col-span-2 flex flex-col gap-6 min-w-0">
-        {/* Appearance / theme */}
-        <div className="bg-[#FFFFFF] border border-[#000000]/10 rounded-2xl p-5 sm:p-6 shadow-sm">
-          <h3 className="text-xs font-black uppercase tracking-widest text-[var(--accent)] flex items-center gap-2 mb-1">
-            <Palette className="w-4 h-4" /> Appearance
-          </h3>
-          <p className="text-[10px] text-[#000000]/50 font-semibold mb-5">
-            One accent colour drives the whole app — POS, storefront, invoices,
-            receipts and the installed app.
-          </p>
-          <ThemePicker
-            value={form.accent_color}
-            onChange={(v) => setField("accent_color", v)}
-          />
-        </div>
-
-        <PasscodeSettings />
-        </div>
-
-        {/* ── Shop profile ─────────────────────────────────────────── */}
-        <div className="order-1 xl:col-span-2 bg-[#FFFFFF] border border-[#000000]/10 rounded-2xl p-5 sm:p-6 shadow-sm">
-          <h3 className="text-xs font-black uppercase tracking-widest text-[var(--accent)] flex items-center gap-2 mb-5">
-            <Store className="w-4 h-4" /> Shop Profile
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 grid-flow-row-dense gap-x-4 gap-y-4 items-end">
-            <div className="sm:col-span-2 xl:col-span-4 flex items-center gap-3 pt-1">
-              <span className="text-[10px] font-black uppercase tracking-widest text-[#000000]/60 whitespace-nowrap">Shop</span>
-              
-              <span className="h-px flex-1 bg-[#000000]/10" />
-            </div>
-            <TextField
-              id="set-owner"
-              label="Shop Owner Name"
-              icon={<User className="w-3.5 h-3.5" />}
-              value={form.owner_name}
-              placeholder="Gayathri"
-              onChange={(v) => setField("owner_name", v)}
-            />
-            <TextField
-              id="set-shop"
-              label="Shop Name"
-              icon={<Store className="w-3.5 h-3.5" />}
-              value={form.shop_name}
-              placeholder="MAAVIKS DTF"
-              onChange={(v) => setField("shop_name", v)}
-            />
-            <TextField
-              id="set-tagline"
-              label="Tagline / Sub-heading"
-              icon={<FileText className="w-3.5 h-3.5" />}
-              value={form.tagline}
-              placeholder="A short line under your shop name"
-              onChange={(v) => setField("tagline", v)}
-              className="sm:col-span-2"
-            />
-            <TextAreaField
-              id="set-services"
-              rows={1}
-              label="Catalogue Headline / Services"
-              icon={<Printer className="w-3.5 h-3.5" />}
-              value={form.services}
-              placeholder="What you sell, separated by •"
-              onChange={(v) => setField("services", v)}
-              className="sm:col-span-2 xl:col-span-4"
-            />
-            <div className="sm:col-span-2 xl:col-span-4 flex items-center gap-3 mt-3 pt-1">
-              <span className="text-[10px] font-black uppercase tracking-widest text-[#000000]/60 whitespace-nowrap">Contact</span>
-              
-              <span className="h-px flex-1 bg-[#000000]/10" />
-            </div>
-            <TextField
-              id="set-phone"
-              label="Contact Number"
-              icon={<Phone className="w-3.5 h-3.5" />}
-              value={form.phone}
-              placeholder="8072575328 / 8778787656"
-              inputMode="tel"
-              onChange={(v) => setField("phone", v)}
-            />
-            <TextField
-              id="set-email"
-              label="Email ID"
-              icon={<Mail className="w-3.5 h-3.5" />}
-              value={form.email}
-              placeholder="shop@example.com"
-              onChange={(v) => setField("email", v)}
-            />
-            <TextAreaField
-              id="set-address"
-              rows={1}
-              label="Shop Address"
-              icon={<MapPin className="w-3.5 h-3.5" />}
-              value={form.address}
-              placeholder="TML Colony, Kattuvalavu, Tiruppur, Tamil Nadu 641604"
-              onChange={(v) => setField("address", v)}
-              className="sm:col-span-2"
-            />
-            <TextField
-              id="set-location"
-              label="City / Location"
-              icon={<MapPin className="w-3.5 h-3.5" />}
-              value={form.location}
-              placeholder="Tiruppur, Tamil Nadu"
-              onChange={(v) => setField("location", v)}
-            />
-            <TextField
-              id="set-hours"
-              label="Business Hours"
-              icon={<Clock className="w-3.5 h-3.5" />}
-              value={form.business_hours}
-              placeholder="Open Daily"
-              onChange={(v) => setField("business_hours", v)}
-            />
-            <TextField
-              id="set-instagram"
-              label="Instagram ID"
-              icon={<Camera className="w-3.5 h-3.5" />}
-              value={form.instagram_url}
-              placeholder="Handle or profile link"
-              onChange={(v) => setField("instagram_url", v)}
-            />
-            <TextField
-              id="set-website"
-              label="Website (on invoices)"
-              icon={<Globe className="w-3.5 h-3.5" />}
-              value={form.website}
-              placeholder="Optional"
-              onChange={(v) => setField("website", v)}
-            />
-            <div className="sm:col-span-2 xl:col-span-4 flex items-center gap-3 mt-3 pt-1">
-              <span className="text-[10px] font-black uppercase tracking-widest text-[#000000]/60 whitespace-nowrap">Tax & Invoice Numbers</span>
-              <span className="text-[10px] font-semibold text-[#000000]/40 whitespace-nowrap hidden sm:inline">Shown on GST invoices</span>
-              <span className="h-px flex-1 bg-[#000000]/10" />
-            </div>
-            <TextField
-              id="set-gstin"
-              label="GSTIN"
-              icon={<Hash className="w-3.5 h-3.5" />}
-              value={form.gstin}
-              placeholder="Optional"
-              mono
-              onChange={(v) => setField("gstin", v)}
-            />
-            <TextField
-              id="set-hsn"
-              label="HSN / SAC Code"
-              icon={<Hash className="w-3.5 h-3.5" />}
-              value={form.hsn_code}
-              placeholder="Optional"
-              mono
-              onChange={(v) => setField("hsn_code", v)}
-            />
-            <TextField
-              id="set-default-gst"
-              label="Default GST %"
-              icon={<Percent className="w-3.5 h-3.5" />}
-              value={gstDraft}
-              placeholder="18"
-              mono
-              inputMode="numeric"
-              onChange={(v) => {
-                setGstDraft(v.replace(/[^0-9.]/g, ""));
-                setStatus(null);
-              }}
-            />
-            <TextField
-              id="set-invoice-start"
-              label="Invoice No. Starts At"
-              icon={<Hash className="w-3.5 h-3.5" />}
-              value={form.invoice_start_no ? String(form.invoice_start_no) : ""}
-              placeholder="1"
-              mono
-              inputMode="numeric"
-              onChange={(v) => setField("invoice_start_no", Number(v.replace(/\D/g, "").slice(0, 9)))}
-            />
-            <div className="sm:col-span-2 xl:col-span-4 flex items-center gap-3 mt-3 pt-1">
-              <span className="text-[10px] font-black uppercase tracking-widest text-[#000000]/60 whitespace-nowrap">Bank Details</span>
-              <span className="text-[10px] font-semibold text-[#000000]/40 whitespace-nowrap hidden sm:inline">On A4 invoices. Leave blank to hide</span>
-              <span className="h-px flex-1 bg-[#000000]/10" />
-            </div>
-            <TextField
-              id="set-bank-name"
-              label="Bank Name"
-              icon={<Landmark className="w-3.5 h-3.5" />}
-              value={form.bank_name}
-              placeholder="Optional"
-              onChange={(v) => setField("bank_name", v)}
-            />
-            <TextField
-              id="set-bank-account"
-              label="Account Number"
-              icon={<Hash className="w-3.5 h-3.5" />}
-              value={form.bank_account}
-              placeholder="Optional"
-              mono
-              inputMode="numeric"
-              onChange={(v) => setField("bank_account", v)}
-            />
-            <TextField
-              id="set-bank-ifsc"
-              label="IFSC Code"
-              icon={<Hash className="w-3.5 h-3.5" />}
-              value={form.bank_ifsc}
-              placeholder="Optional"
-              mono
-              onChange={(v) => setField("bank_ifsc", v)}
-            />
-            <TextField
-              id="set-bank-branch"
-              label="Bank Branch"
-              icon={<Landmark className="w-3.5 h-3.5" />}
-              value={form.bank_branch}
-              placeholder="Optional"
-              onChange={(v) => setField("bank_branch", v)}
-            />
-            <div className="sm:col-span-2 xl:col-span-4 flex items-center gap-3 mt-3 pt-1">
-              <span className="text-[10px] font-black uppercase tracking-widest text-[#000000]/60 whitespace-nowrap">Invoice Options</span>
-              
-              <span className="h-px flex-1 bg-[#000000]/10" />
-            </div>
-            <div className="sm:col-span-2 xl:col-span-4 border border-[#000000]/10 rounded-xl p-3.5 grid grid-cols-1 lg:grid-cols-2 gap-3 items-end">
-              <div>
-                <p className="text-xs font-semibold text-[#000000]">Customer details on bills</p>
-              <label className="mt-1.5 flex items-center gap-2.5 cursor-pointer min-h-[38px]">
-                <input
-                  type="checkbox"
-                  className="w-4 h-4 shrink-0 accent-[var(--accent)] cursor-pointer"
-                  checked={form.collect_customer_gstin}
-                  onChange={(e) => setField("collect_customer_gstin", e.target.checked)}
-                />
-                <span className="text-xs font-semibold text-[#000000]">
-                  Ask for the customer&apos;s business name and GSTIN (PAN is filled from it) on GST bills
-                </span>
-              </label>
-              </div>
-              <label className="block text-xs font-semibold text-[#000000]">
-                Bank details printed on invoices
-                <select
-                  className="mt-1.5 w-full bg-white border border-[#000000]/15 rounded-lg px-3 py-2 text-sm font-semibold text-[#000000] focus:outline-none focus:border-[var(--accent)] cursor-pointer"
-                  value={form.invoice_bank_source}
-                  onChange={(e) =>
-                    setField("invoice_bank_source", e.target.value as ShopSettings["invoice_bank_source"])
-                  }
-                >
-                  <option value="SHOP">Our shop&apos;s bank (entered below)</option>
-                  <option value="CUSTOMER">Customer&apos;s bank (entered on the billing screen)</option>
-                  <option value="NONE">Don&apos;t print bank details</option>
-                </select>
-              </label>
-            </div>
-            <TextAreaField
-              id="set-invoice-terms"
-              label="Invoice Terms & Conditions (one per line)"
-              icon={<FileText className="w-3.5 h-3.5" />}
-              value={form.invoice_terms}
-              placeholder="Optional — leave blank to hide"
-              onChange={(v) => setField("invoice_terms", v)}
-              className="sm:col-span-2 xl:col-span-4"
-            />
-          </div>
-
-          {/* Logo uploader */}
-          <div className="mt-6 pt-5 border-t border-[#000000]/10 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div>
-            <p className={`${labelCls} flex items-center gap-1.5`}>
-              <ImageIcon className="w-3.5 h-3.5" /> Shop Logo
-            </p>
-            <div className="flex items-center gap-4">
-              <div className="w-20 h-20 flex items-center justify-center shrink-0">
-                <img
-                  src={logoPreview}
-                  alt="Shop logo preview"
-                  className="w-full h-full object-contain"
-                />
-              </div>
-              <div className="flex flex-col gap-2 min-w-0">
+        <div className="flex flex-col gap-6 min-w-0">
+          <SettingsCard icon={<Store className="w-5 h-5" />} title="Shop Profile" subtitle="Logo, owner and business title">
+            <div className="flex items-center gap-4 rounded-2xl bg-[#000000]/[0.03] border border-[#000000]/5 p-4">
+              <img src={logoPreview} alt="Shop logo preview" className="w-20 h-20 object-contain shrink-0 rounded-xl" />
+              <div className="min-w-0">
+                <p className="text-sm font-black text-[#000000]">Company Logo</p>
+                <p className="text-xs font-medium text-[#000000]/60 mb-2">
+                  Shown on invoices, receipts and the app. Square PNG works best.
+                </p>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => logoInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white text-[10px] font-extrabold uppercase tracking-wider px-3 py-2 rounded-lg cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1.5 bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-[var(--accent-on)] text-xs font-black px-4 py-2 rounded-full cursor-pointer transition-colors"
                   >
-                    <Upload className="w-3.5 h-3.5" /> Upload Logo
+                    <Upload className="w-3.5 h-3.5" /> Upload logo
                   </button>
                   {form.logo_data_url && (
                     <button
                       type="button"
                       onClick={() => setField("logo_data_url", null)}
-                      className="inline-flex items-center gap-1.5 bg-[#000000]/5 hover:bg-[#000000]/10 text-[#000000] text-[10px] font-extrabold uppercase tracking-wider px-3 py-2 rounded-lg cursor-pointer transition-colors"
+                      className="inline-flex items-center gap-1.5 bg-[#000000]/5 hover:bg-[#000000]/10 text-[#000000] text-xs font-black px-4 py-2 rounded-full cursor-pointer transition-colors"
                     >
-                      <Trash2 className="w-3.5 h-3.5" /> Reset Logo
+                      <Trash2 className="w-3.5 h-3.5" /> Reset logo
                     </button>
                   )}
                 </div>
-                <p className="text-[10px] text-[#000000]/45 font-semibold">
-                  PNG or JPG, auto-resized to 512px. Used on the store page,
-                  invoices, receipts and the installed app icon.
-                </p>
+                <input ref={logoInputRef} type="file" accept="image/*" onChange={handleLogoPick} className="hidden" />
               </div>
-              <input
-                ref={logoInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleLogoPick}
-                className="hidden"
+            </div>
+            <TextField id="set-owner" label="Shop Owner Name" icon={<User className="w-3.5 h-3.5" />} value={form.owner_name} placeholder="Gayathri" onChange={(v) => setField("owner_name", v)} />
+            <TextField id="set-shop" label="Shop Name" icon={<Store className="w-3.5 h-3.5" />} value={form.shop_name} placeholder="MAAVIKS DTF" onChange={(v) => setField("shop_name", v)} />
+            <TextField id="set-tagline" label="Tagline / Sub-heading" icon={<FileText className="w-3.5 h-3.5" />} value={form.tagline} placeholder="A short line under your shop name" onChange={(v) => setField("tagline", v)} />
+            <TextAreaField id="set-services" rows={1} label="Catalogue Headline / Services" icon={<Printer className="w-3.5 h-3.5" />} value={form.services} placeholder="What you sell, separated by •" onChange={(v) => setField("services", v)} />
+          </SettingsCard>
+
+          <SettingsCard icon={<Percent className="w-5 h-5" />} title="Tax & Invoice Numbers" subtitle="Shown on GST invoices">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <TextField id="set-gstin" label="GSTIN" icon={<Hash className="w-3.5 h-3.5" />} value={form.gstin} placeholder="Optional" mono onChange={(v) => setField("gstin", v)} />
+              <TextField id="set-hsn" label="HSN / SAC Code" icon={<Hash className="w-3.5 h-3.5" />} value={form.hsn_code} placeholder="Optional" mono onChange={(v) => setField("hsn_code", v)} />
+              <TextField
+                id="set-default-gst"
+                label="Default GST %"
+                icon={<Percent className="w-3.5 h-3.5" />}
+                value={gstDraft}
+                placeholder="18"
+                mono
+                inputMode="numeric"
+                onChange={(v) => {
+                  setGstDraft(v.replace(/[^0-9.]/g, ""));
+                  setStatus(null);
+                }}
+              />
+              <TextField
+                id="set-invoice-start"
+                label="Invoice No. Starts At"
+                icon={<Hash className="w-3.5 h-3.5" />}
+                value={form.invoice_start_no ? String(form.invoice_start_no) : ""}
+                placeholder="1"
+                mono
+                inputMode="numeric"
+                onChange={(v) => setField("invoice_start_no", Number(v.replace(/\D/g, "").slice(0, 9)))}
               />
             </div>
-          </div>
+          </SettingsCard>
 
-          {/* Save */}
-          <div className="flex flex-row-reverse flex-wrap items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={handleSave}
-              disabled={isSaving}
-              className="inline-flex items-center gap-2 bg-[#000000] hover:bg-[#000000]/85 disabled:opacity-50 text-white text-[11px] font-extrabold uppercase tracking-wider px-4 py-2.5 rounded-lg cursor-pointer transition-colors"
-            >
-              {isSaving ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Save className="w-3.5 h-3.5" />
-              )}
-              {isSaving ? "Saving..." : "Save Shop Details"}
-            </button>
-            {status && (
-              <span
-                className={`inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider ${
-                  status.tone === "ok" ? "text-[#15803D]" : "text-[#B91C1C]"
-                }`}
-              >
-                {status.tone === "ok" ? (
-                  <Check className="w-3.5 h-3.5" />
-                ) : (
-                  <AlertCircle className="w-3.5 h-3.5" />
-                )}
-                {status.text}
-              </span>
-            )}
-          </div>
-          </div>
+          <SettingsCard icon={<Landmark className="w-5 h-5" />} title="Bank Details" subtitle="Printed on A4 invoices. Leave blank to hide">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <TextField id="set-bank-name" label="Bank Name" icon={<Landmark className="w-3.5 h-3.5" />} value={form.bank_name} placeholder="Optional" onChange={(v) => setField("bank_name", v)} />
+              <TextField id="set-bank-account" label="Account Number" icon={<Hash className="w-3.5 h-3.5" />} value={form.bank_account} placeholder="Optional" mono inputMode="numeric" onChange={(v) => setField("bank_account", v)} />
+              <TextField id="set-bank-ifsc" label="IFSC Code" icon={<Hash className="w-3.5 h-3.5" />} value={form.bank_ifsc} placeholder="Optional" mono onChange={(v) => setField("bank_ifsc", v)} />
+              <TextField id="set-bank-branch" label="Bank Branch" icon={<Landmark className="w-3.5 h-3.5" />} value={form.bank_branch} placeholder="Optional" onChange={(v) => setField("bank_branch", v)} />
+            </div>
+          </SettingsCard>
+
+          <SettingsCard icon={<Palette className="w-5 h-5" />} title="Appearance" subtitle="One accent colour drives the whole app: POS, invoices, receipts and the installed app">
+            <ThemePicker value={form.accent_color} onChange={(v) => setField("accent_color", v)} />
+          </SettingsCard>
         </div>
 
-        <div className="order-3 xl:col-span-2 min-w-0">
-          <StaffAccessSettings />
+        <div className="flex flex-col gap-6 min-w-0">
+          <SettingsCard icon={<Phone className="w-5 h-5" />} title="Contact Details" subtitle="Phone, email, address and links shown on bills and messages">
+            <TextField id="set-phone" label="Contact Number" icon={<Phone className="w-3.5 h-3.5" />} value={form.phone} placeholder="8072575328 / 8778787656" inputMode="tel" onChange={(v) => setField("phone", v)} />
+            <TextField id="set-email" label="Email ID" icon={<Mail className="w-3.5 h-3.5" />} value={form.email} placeholder="shop@example.com" onChange={(v) => setField("email", v)} />
+            <TextAreaField id="set-address" rows={1} label="Shop Address" icon={<MapPin className="w-3.5 h-3.5" />} value={form.address} placeholder="Street, area, city, PIN" onChange={(v) => setField("address", v)} />
+            <TextField id="set-location" label="City / Location" icon={<MapPin className="w-3.5 h-3.5" />} value={form.location} placeholder="Tiruppur, Tamil Nadu" onChange={(v) => setField("location", v)} />
+            <TextField id="set-hours" label="Business Hours" icon={<Clock className="w-3.5 h-3.5" />} value={form.business_hours} placeholder="Open Daily" onChange={(v) => setField("business_hours", v)} />
+            <TextField id="set-instagram" label="Instagram ID" icon={<Camera className="w-3.5 h-3.5" />} value={form.instagram_url} placeholder="Handle or profile link" onChange={(v) => setField("instagram_url", v)} />
+            <TextField id="set-website" label="Website (on invoices)" icon={<Globe className="w-3.5 h-3.5" />} value={form.website} placeholder="Optional" onChange={(v) => setField("website", v)} />
+          </SettingsCard>
+
+          <SettingsCard icon={<FileText className="w-5 h-5" />} title="Invoice Options" subtitle="What customers see on their bills">
+            <label className="flex items-start gap-2.5 cursor-pointer rounded-xl border border-[#000000]/10 p-3.5">
+              <input
+                type="checkbox"
+                className="w-4 h-4 mt-0.5 shrink-0 accent-[var(--accent)] cursor-pointer"
+                checked={form.collect_customer_gstin}
+                onChange={(e) => setField("collect_customer_gstin", e.target.checked)}
+              />
+              <span className="text-xs font-semibold text-[#000000]">
+                Ask for the customer&apos;s business name and GSTIN (PAN is filled from it) on GST bills
+              </span>
+            </label>
+            <label className="block">
+              <span className={labelCls}>Bank details printed on invoices</span>
+              <select
+                className={`${inputCls} cursor-pointer`}
+                value={form.invoice_bank_source}
+                onChange={(e) => setField("invoice_bank_source", e.target.value as ShopSettings["invoice_bank_source"])}
+              >
+                <option value="SHOP">Our shop&apos;s bank (entered above)</option>
+                <option value="CUSTOMER">Customer&apos;s bank (entered on the billing screen)</option>
+                <option value="NONE">Don&apos;t print bank details</option>
+              </select>
+            </label>
+            <TextAreaField id="set-invoice-terms" label="Invoice Terms & Conditions (one per line)" icon={<FileText className="w-3.5 h-3.5" />} value={form.invoice_terms} placeholder="Optional. Leave blank to hide" onChange={(v) => setField("invoice_terms", v)} />
+          </SettingsCard>
+
+          <PasscodeSettings />
         </div>
       </div>
+
+      <StaffAccessSettings />
     </div>
+  );
+}
+
+/** A settings card: icon, title and one-line description, then its fields stacked evenly. */
+function SettingsCard({
+  icon,
+  title,
+  subtitle,
+  children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  subtitle: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="bg-[#FFFFFF] border border-[#000000]/10 rounded-2xl p-5 sm:p-6 shadow-sm">
+      <div className="flex items-start gap-3 mb-5">
+        <span className="mt-0.5 text-[#000000]">{icon}</span>
+        <div>
+          <h3 className="text-lg font-black text-[#000000] tracking-tight leading-tight">{title}</h3>
+          <p className="text-xs font-medium text-[#000000]/55 mt-0.5">{subtitle}</p>
+        </div>
+      </div>
+      <div className="flex flex-col gap-4">{children}</div>
+    </section>
   );
 }
 
@@ -952,7 +784,7 @@ function StaffAccessSettings() {
   };
 
   return (
-    <div className="bg-[#FFFFFF] border border-[#000000]/10 rounded-2xl p-5 sm:p-6 shadow-sm xl:col-span-2">
+    <div className="bg-[#FFFFFF] border border-[#000000]/10 rounded-2xl p-5 sm:p-6 shadow-sm">
       <h3 className="text-xs font-black uppercase tracking-widest text-[var(--accent)] flex items-center gap-2 mb-1">
         <Users className="w-4 h-4" /> Staff Access
       </h3>

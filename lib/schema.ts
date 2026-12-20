@@ -11,7 +11,7 @@ import { sql } from './db';
  * Adding a migration: append statements to `migrations()` and bump
  * SCHEMA_VERSION. Statements must stay idempotent (IF NOT EXISTS etc.).
  */
-const SCHEMA_VERSION = 15;
+const SCHEMA_VERSION = 16;
 
 const migrations = () => [
   sql`
@@ -149,6 +149,14 @@ const migrations = () => [
       SELECT DISTINCT trim(category) FROM expenses WHERE trim(category) <> ''
     ) seed
     ON CONFLICT DO NOTHING
+  `,
+
+  // v16: deposits are renumbered DEP-01, DEP-02, so an advance order can be renamed with its items.
+  sql`
+    ALTER TABLE advance_order_items
+      DROP CONSTRAINT IF EXISTS advance_order_items_advance_order_id_fkey,
+      ADD CONSTRAINT advance_order_items_advance_order_id_fkey
+        FOREIGN KEY (advance_order_id) REFERENCES advance_orders (id) ON DELETE CASCADE ON UPDATE CASCADE
   `,
 
   // v15: every bill takes the next INV-n number. Renumbering must be able to

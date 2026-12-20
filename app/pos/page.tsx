@@ -792,6 +792,38 @@ export default function POSBilling() {
     );
   };
 
+  // Catalog popover: several products can be ticked, then added to the bill in one go.
+  const [catalogPicks, setCatalogPicks] = useState<string[]>([]);
+  const toggleCatalogPick = (id: string) =>
+    setCatalogPicks((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  // One bill line per ticked product. Empty rows are filled first (starting with the one the
+  // catalog was opened from); a product already on the bill just gets one more quantity.
+  const addCatalogPicks = (rowId: string) => {
+    const picked = catalogPicks
+      .map((id) => catalog.find((c) => c.id === id))
+      .filter((c): c is CatalogItem => !!c);
+    setItems((prev) => {
+      let next = [...prev];
+      const isEmpty = (i: OrderItem) => !i.name.trim() && !Number(i.price);
+      for (const c of picked) {
+        const existing = next.findIndex((i) => i.name === c.name && Number(i.price) === Number(c.price ?? 0));
+        if (existing >= 0) {
+          next = next.map((i, idx) => (idx === existing ? { ...i, qty: (Number(i.qty) || 0) + 1 } : i));
+          continue;
+        }
+        const line = { name: c.name, desc: c.desc || "", price: c.price ?? 0, qty: 1, offerPct: 0, originalPrice: undefined };
+        const own = next.findIndex((i) => i.id === rowId && isEmpty(i));
+        const slot = own >= 0 ? own : next.findIndex(isEmpty);
+        if (slot >= 0) next = next.map((i, idx) => (idx === slot ? { ...i, ...line } : i));
+        else next.push({ id: Math.random().toString(), ...line });
+      }
+      return next;
+    });
+    setCatalogPicks([]);
+    setActiveCatalogRowId(null);
+  };
+
   const handleQtyChange = (id: string, newQty: number) => {
     setItems((prev) =>
       prev.map((item) => {
@@ -3555,6 +3587,7 @@ const historyFilteredOrders = salesOrders.filter((order) => {
                                       : item.id,
                                   );
                                   setCatalogSearch("");
+                                  setCatalogPicks([]);
                                 }}
                                 className="flex items-center justify-center gap-1.5 border border-[var(--accent)]/30 bg-[var(--accent)]/5 text-[var(--accent)] hover:bg-[var(--accent)]/10 px-3 py-2 rounded-lg text-[10px] font-bold transition-colors uppercase tracking-wider shrink-0 cursor-pointer w-full sm:w-auto"
                               >
@@ -3603,12 +3636,17 @@ const historyFilteredOrders = salesOrders.filter((order) => {
                                             className="w-full flex items-center border-b border-transparent last:border-0 hover:bg-[#FFFFFF] transition-colors"
                                           >
                                             <button
-                                              className="flex-1 text-left px-4 py-2.5 flex flex-col cursor-pointer"
-                                              onClick={() => {
-                                                applyCatalogItem(item.id, catItem, updateItem);
-                                                setActiveCatalogRowId(null);
-                                              }}
+                                              type="button"
+                                              role="checkbox"
+                                              aria-checked={catalogPicks.includes(catItem.id)}
+                                              className={`relative flex-1 text-left pl-12 pr-4 py-2.5 flex flex-col cursor-pointer ${catalogPicks.includes(catItem.id) ? "bg-[var(--accent)]/10" : ""}`}
+                                              onClick={() => toggleCatalogPick(catItem.id)}
                                             >
+                                              <span
+                                                className={`absolute left-4 top-1/2 -translate-y-1/2 flex h-4 w-4 items-center justify-center rounded border text-[11px] font-black leading-none ${catalogPicks.includes(catItem.id) ? "border-[var(--accent)] bg-[var(--accent)] text-white" : "border-black/30 bg-white text-transparent"}`}
+                                              >
+                                                ✓
+                                              </span>
                                               <span className="text-xs font-bold text-[#000000]">{catItem.name}</span>
                                               {catItem.desc && (
                                                 <span className="text-[10px] font-semibold uppercase tracking-wider text-[#000000] mt-0.5">
@@ -3673,6 +3711,27 @@ const historyFilteredOrders = salesOrders.filter((order) => {
                                         </div>
                                       );
                                     })()}
+                                  </div>
+                                  <div className="flex items-center gap-2 border-t border-black/10 bg-white p-2">
+                                    {catalogPicks.length > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setCatalogPicks([])}
+                                        className="px-3 py-2 rounded-md text-[10px] font-bold uppercase tracking-wider text-black/60 hover:text-black cursor-pointer"
+                                      >
+                                        Clear
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      disabled={catalogPicks.length === 0}
+                                      onClick={() => addCatalogPicks(item.id)}
+                                      className="flex-1 rounded-md bg-[var(--accent)] py-2 text-[10px] font-black uppercase tracking-wider text-white disabled:cursor-not-allowed disabled:bg-gray-300 cursor-pointer"
+                                    >
+                                      {catalogPicks.length === 0
+                                        ? "Tick products to add"
+                                        : `Add ${catalogPicks.length} product${catalogPicks.length === 1 ? "" : "s"}`}
+                                    </button>
                                   </div>
                                 </div>
                               )}

@@ -337,13 +337,16 @@ export const dbStore = {
     const subtotalExclusive =
       payload.grandTotal + payload.discountAmount - payload.gstAmount - payload.deliveryFee;
 
-    // Every bill, GST or not, takes the next number in the INV-n series (never
-    // below the start number in Settings): INV-1, INV-2 and so on. One statement,
-    // so a number is only used up when the bill is actually saved.
+    // Every bill takes the next number in its series: INV-1, INV-2 … (never below
+    // the start number in Settings), and credit bills their own CRD-1, CRD-2 …
+    // One statement, so a number is only used up when the bill is actually saved.
+    const isCredit = payload.paymentMode === 'CREDIT';
+    const series = isCredit ? 'CRD' : 'INV';
     const inserted = (await sql`
       WITH n AS (
         INSERT INTO doc_counters (key, value)
-        SELECT 'INV', COALESCE((SELECT invoice_start_no FROM shop_settings WHERE id = 'default'), 1)
+        SELECT ${series}::text, CASE WHEN ${isCredit}::boolean THEN 1
+                 ELSE COALESCE((SELECT invoice_start_no FROM shop_settings WHERE id = 'default'), 1) END
         ON CONFLICT (key) DO UPDATE SET value = GREATEST(doc_counters.value + 1, EXCLUDED.value)
         RETURNING value
       )
@@ -353,7 +356,7 @@ export const dbStore = {
         cash_received, split_cash, split_gpay, split_card, payment_mode, bill_date, created_at,
         customer_gstin, customer_business, customer_bank, bill_name, bill_address, credit_due_date
       ) SELECT
-        COALESCE((SELECT 'INV-' || value FROM n), ${payload.orderId}::text), ${customer.id}, ${payload.source}, 'COMPLETED', ${payload.isGst},
+        COALESCE((SELECT ${series}::text || '-' || value FROM n), ${payload.orderId}::text), ${customer.id}, ${payload.source}, 'COMPLETED', ${payload.isGst},
         ${subtotalExclusive},
         ${payload.discountType}, ${payload.discountValue}, ${payload.discountAmount},
         ${payload.gstPercentage}, ${payload.gstAmount}, ${payload.deliveryFee},
@@ -465,11 +468,10 @@ export const dbStore = {
       payload.customerAddress,
     );
 
-    // Deposit numbers run DEP-YYYY-1111, 1112, … and restart each year (IST).
-    const prefix = `DEP-${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric' }).format(new Date())}`;
+    // Deposit numbers run DEP-01, DEP-02, … DEP-99, DEP-100.
     const inserted = (await sql`
       WITH n AS (
-        INSERT INTO doc_counters (key, value) VALUES (${prefix}, 1111)
+        INSERT INTO doc_counters (key, value) VALUES ('DEP', 1)
         ON CONFLICT (key) DO UPDATE SET value = doc_counters.value + 1
         RETURNING value
       )
@@ -479,7 +481,7 @@ export const dbStore = {
         discount_type, discount_value, discount_amount, delivery_fee,
         is_gst, gst_percentage, gst_amount, customer_gstin, customer_business, customer_bank, bill_name, bill_address
       ) SELECT
-        ${prefix}::text || '-' || n.value, ${customer.id}, 'PENDING',
+        'DEP-' || lpad(n.value::text, 2, '0'), ${customer.id}, 'PENDING',
         ${payload.subtotal}, ${payload.totalAmount}, ${payload.depositAmount},
         ${payload.depositPaymentMode}, ${payload.deliveryDate}, ${payload.notes},
         ${payload.discountType}, ${payload.discountValue}, ${payload.discountAmount},

@@ -2303,6 +2303,49 @@ export default function POSBilling() {
     analyticsGstFilter,
   ]);
 
+  // Money received by method, for the bills on screen. A split bill counts toward
+  // each method by its own parts, so Cash + QR + Card always add up to total received.
+  const payTotals = (() => {
+    const p = {
+      cash: 0, gpay: 0, card: 0,
+      cashBills: 0, gpayBills: 0, cardBills: 0,
+      splitBills: 0, splitTotal: 0, splitCash: 0, splitGpay: 0, splitCard: 0,
+    };
+    for (const o of analyticsFilteredOrders) {
+      const cash = o.paymentMode === "CASH" ? o.grandTotal : o.paymentMode === "SPLIT" ? o.splitCash || 0 : 0;
+      const gpay = o.paymentMode === "GPAY" ? o.grandTotal : o.paymentMode === "SPLIT" ? o.splitGpay || 0 : 0;
+      const card = o.paymentMode === "CARD" ? o.grandTotal : o.paymentMode === "SPLIT" ? o.splitCard || 0 : 0;
+      p.cash += cash; p.gpay += gpay; p.card += card;
+      if (cash > 0) p.cashBills++;
+      if (gpay > 0) p.gpayBills++;
+      if (card > 0) p.cardBills++;
+      if (o.paymentMode === "SPLIT") {
+        p.splitBills++;
+        p.splitTotal += o.grandTotal;
+        p.splitCash += o.splitCash || 0;
+        p.splitGpay += o.splitGpay || 0;
+        p.splitCard += o.splitCard || 0;
+      }
+    }
+    return p;
+  })();
+  const passesGstScope = (isGst: boolean) =>
+    analyticsGstFilter === "all" || (analyticsGstFilter === "gst" ? isGst : !isGst);
+  const creditOwed = unpaidCredits.filter((o) => passesGstScope(o.isGst));
+  const creditOwedTotal = creditOwed.reduce((a, o) => a + o.grandTotal, 0);
+  const creditCollected = analyticsFilteredOrders.filter((o) => o.creditDueDate && o.creditPaidAt);
+  const creditCollectedTotal = creditCollected.reduce((a, o) => a + o.grandTotal, 0);
+  const openAdvances = advanceOrders.filter(
+    (a) => (a.status === "PENDING" || a.status === "READY") && passesGstScope(Boolean(a.is_gst)),
+  );
+  const advanceBalanceTotal = openAdvances.reduce(
+    (a, x) => a + Math.max(0, Number(x.total_amount) - Number(x.deposit_amount)),
+    0,
+  );
+  const advanceDepositTotal = openAdvances.reduce((a, x) => a + Number(x.deposit_amount), 0);
+  const rupees = (n: number) =>
+    "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
   if (isCheckingAuth) {
     return (
       <div className="min-h-screen bg-[#FFFFFF] flex items-center justify-center font-sans">
@@ -5935,6 +5978,86 @@ const historyFilteredOrders = salesOrders.filter((order) => {
                       </div>
                     </div>
                   )}
+                </div>
+
+                {/* Money received by payment method */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-2">
+                  <div className="bg-white border border-black/10 rounded-xl p-4 shadow-sm hover:shadow-md transition-all">
+                    <div className="flex justify-between items-start mb-3">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#000000]">Cash Received</span>
+                      <div className="w-6 h-6 rounded-full bg-[#10B981]/10 flex items-center justify-center">
+                        <IndianRupee className="w-3 h-3 text-[#10B981]" />
+                      </div>
+                    </div>
+                    <div className="text-xl font-black text-[#000000] mb-1">{rupees(payTotals.cash)}</div>
+                    <div className="text-[9px] text-[#000000] font-semibold">{payTotals.cashBills} {payTotals.cashBills === 1 ? "bill" : "bills"}</div>
+                  </div>
+                  <div className="bg-white border border-black/10 rounded-xl p-4 shadow-sm hover:shadow-md transition-all">
+                    <div className="flex justify-between items-start mb-3">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#000000]">QR / GPay Received</span>
+                      <div className="w-6 h-6 rounded-full bg-[#64748B]/10 flex items-center justify-center">
+                        <IndianRupee className="w-3 h-3 text-[#64748B]" />
+                      </div>
+                    </div>
+                    <div className="text-xl font-black text-[#000000] mb-1">{rupees(payTotals.gpay)}</div>
+                    <div className="text-[9px] text-[#000000] font-semibold">{payTotals.gpayBills} {payTotals.gpayBills === 1 ? "bill" : "bills"}</div>
+                  </div>
+                  <div className="bg-white border border-black/10 rounded-xl p-4 shadow-sm hover:shadow-md transition-all">
+                    <div className="flex justify-between items-start mb-3">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#000000]">Card Received</span>
+                      <div className="w-6 h-6 rounded-full bg-[#2563EB]/10 flex items-center justify-center">
+                        <IndianRupee className="w-3 h-3 text-[#2563EB]" />
+                      </div>
+                    </div>
+                    <div className="text-xl font-black text-[#000000] mb-1">{rupees(payTotals.card)}</div>
+                    <div className="text-[9px] text-[#000000] font-semibold">{payTotals.cardBills} {payTotals.cardBills === 1 ? "bill" : "bills"}</div>
+                  </div>
+                  <div className="bg-white border border-black/10 rounded-xl p-4 shadow-sm hover:shadow-md transition-all">
+                    <div className="flex justify-between items-start mb-3">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#000000]">Split Received</span>
+                      <div className="w-6 h-6 rounded-full bg-[#EC4899]/10 flex items-center justify-center">
+                        <IndianRupee className="w-3 h-3 text-[#EC4899]" />
+                      </div>
+                    </div>
+                    <div className="text-xl font-black text-[#000000] mb-1">{rupees(payTotals.splitTotal)}</div>
+                    <div className="text-[9px] text-[#000000] font-semibold">{payTotals.splitBills} {payTotals.splitBills === 1 ? "bill" : "bills"} · {[payTotals.splitCash > 0 && `Cash ${rupees(payTotals.splitCash)}`, payTotals.splitGpay > 0 && `QR / GPay ${rupees(payTotals.splitGpay)}`, payTotals.splitCard > 0 && `Card ${rupees(payTotals.splitCard)}`].filter(Boolean).join(" + ") || "No split bills"}</div>
+                  </div>
+                </div>
+                <p className="text-[11px] font-semibold text-[#000000]/60 mb-6">
+                  Split bills are already included in the Cash, QR / GPay and Card boxes (the Split box shows how much of them came from split payments).
+                </p>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-8">
+                  <div className="bg-white border border-[#2563EB]/30 rounded-xl p-4 shadow-sm">
+                    <div className="flex justify-between items-start mb-3">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">Credit Sales</span>
+                      <div className="w-6 h-6 rounded-full bg-[#2563EB]/10 flex items-center justify-center">
+                        <IndianRupee className="w-3 h-3 text-[#2563EB]" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-[#DC2626] mb-1">{rupees(creditOwedTotal)}</div>
+                    <div className="text-[10px] text-[#000000] font-semibold mb-3">Outstanding · {creditOwed.length} unpaid bills</div>
+                    <div className="flex justify-between items-center border-t border-black/10 pt-3 text-xs font-bold">
+                      <span>Collected ({creditCollected.length})</span>
+                      <span className="text-[#059669]">{rupees(creditCollectedTotal)}</span>
+                    </div>
+                    <p className="text-[10px] font-semibold text-[#000000]/50 mt-1">Collected credit is in Cash / QR / Card by how it was paid.</p>
+                  </div>
+                  <div className="bg-white border border-[#F59E0B]/40 rounded-xl p-4 shadow-sm">
+                    <div className="flex justify-between items-start mb-3">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#B45309]">Advance Orders</span>
+                      <div className="w-6 h-6 rounded-full bg-[#F59E0B]/10 flex items-center justify-center">
+                        <IndianRupee className="w-3 h-3 text-[#F59E0B]" />
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-[#B45309] mb-1">{rupees(advanceBalanceTotal)}</div>
+                    <div className="text-[10px] text-[#000000] font-semibold mb-3">Balance pending · {openAdvances.length} open orders</div>
+                    <div className="flex justify-between items-center border-t border-black/10 pt-3 text-xs font-bold">
+                      <span>Deposits received ({openAdvances.length})</span>
+                      <span className="text-[#059669]">{rupees(advanceDepositTotal)}</span>
+                    </div>
+                    <p className="text-[10px] font-semibold text-[#000000]/50 mt-1">Deposits are in Cash / QR / Card; not revenue until the order is completed.</p>
+                  </div>
                 </div>
 
                 {/* Main Charts & Breakdowns */}

@@ -227,7 +227,7 @@ export default async function AdvanceReceiptPage({
             </div>
             {deliveryDate && (
               <div className="flex justify-between">
-                <span>Delivery:</span>
+                <span>Due Date:</span>
                 <span>{deliveryDate}</span>
               </div>
             )}
@@ -350,7 +350,7 @@ export default async function AdvanceReceiptPage({
             ) : (
               <>
                 <p>Advance deposit receipt, not a tax invoice.</p>
-                <p>Balance payable on or before delivery.</p>
+                <p>Balance payable on or before the due date.</p>
               </>
             )}
             {advance.notes && <p className="pt-1">Notes: {advance.notes}</p>}
@@ -369,7 +369,7 @@ export default async function AdvanceReceiptPage({
                 ["Deposit #", advance.id],
                 ["Order Date", `${formattedDate}, ${formattedTime}`],
                 ["Place of Supply", placeOfSupply(shop.gstin)],
-                ["Delivery Date", deliveryDate ?? "—"],
+                ["Due Date", deliveryDate ?? "—"],
               ]}
               customer={{
                 name: advance.customer_name,
@@ -493,7 +493,7 @@ export default async function AdvanceReceiptPage({
                     ) : (
                       <>
                         <li>This is an advance deposit receipt, not a tax invoice.</li>
-                        <li>The balance is payable on or before delivery / collection.</li>
+                        <li>The balance is payable on or before the due date.</li>
                       </>
                     )}
                   </ul>

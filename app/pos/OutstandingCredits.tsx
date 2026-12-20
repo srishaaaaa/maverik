@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Download,
   Eye,
+  FileText,
   IndianRupee,
   Loader2,
   MessageCircle,
@@ -34,6 +35,8 @@ type Props = {
   /** Staff can see and settle credits but cannot change due dates, export or delete. */
   isStaff: boolean;
   onView: (id: string) => void;
+  /** Opens the bill itself, as the document icon does in Order History. */
+  onViewInvoice: (id: string) => void;
   onPrint: (id: string) => void;
   onDelete: (id: string) => void;
   onChanged: () => Promise<void> | void;
@@ -77,7 +80,7 @@ const inputCls =
 const labelCls = "block text-[9px] font-bold text-black uppercase tracking-wider mb-1";
 const iconBtn = "w-8 h-8 rounded-md flex items-center justify-center hover:brightness-95 cursor-pointer shrink-0";
 
-export default function OutstandingCredits({ bills, isStaff, onView, onPrint, onDelete, onChanged, onSettled }: Props) {
+export default function OutstandingCredits({ bills, isStaff, onView, onViewInvoice, onPrint, onDelete, onChanged, onSettled }: Props) {
   const [view, setView] = useState<"outstanding" | "settled">("outstanding");
   const [qId, setQId] = useState("");
   const [qName, setQName] = useState("");
@@ -320,6 +323,9 @@ export default function OutstandingCredits({ bills, isStaff, onView, onPrint, on
                     </td>
                     <td className="px-3 py-4">
                       <div className="flex items-center justify-end gap-1.5">
+                        <button onClick={() => onViewInvoice(b.id)} title="View invoice" aria-label="View invoice" className={`${iconBtn} bg-[var(--accent-wash)] text-[var(--accent-strong)]`}>
+                          <FileText className="w-4 h-4" />
+                        </button>
                         <button onClick={() => onView(b.id)} title="View order details" aria-label="View order details" className={`${iconBtn} bg-black/5`}>
                           <Eye className="w-4 h-4" />
                         </button>

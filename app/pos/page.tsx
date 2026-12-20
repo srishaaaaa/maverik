@@ -1208,7 +1208,7 @@ export default function POSBilling() {
   const exportAdvanceCSV = (rows: AdvanceOrderWithRelations[]) => {
     const cell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
     const lines = [
-      ["Deposit ID", "Date", "Time", "Customer Name", "Mobile Number", "Total", "Paid", "Balance", "Delivery", "Status", "Invoice"],
+      ["Deposit ID", "Date", "Time", "Customer Name", "Mobile Number", "Total", "Paid", "Balance", "Due Date", "Status", "Invoice"],
       ...rows.map((a) => {
         const d = new Date(a.created_at);
         const open = a.status === "PENDING" || a.status === "READY";
@@ -4307,7 +4307,7 @@ const historyFilteredOrders = salesOrders.filter((order) => {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-wider mb-1.5">Expected Delivery Date</label>
+                  <label className="block text-[10px] font-bold text-[#000000] uppercase tracking-wider mb-1.5">Due Date</label>
                   <input
                     type="date"
                     value={advDeliveryDate}
@@ -4430,7 +4430,7 @@ const historyFilteredOrders = salesOrders.filter((order) => {
                 </div>
 
                 {selectedAdvance.delivery_date && (
-                  <p className="text-[11px] font-bold text-[var(--accent-strong)]"><Calendar className="w-3 h-3 inline mr-1" />Delivery: {new Date(selectedAdvance.delivery_date).toLocaleDateString()}</p>
+                  <p className="text-[11px] font-bold text-[var(--accent-strong)]"><Calendar className="w-3 h-3 inline mr-1" />Due: {new Date(selectedAdvance.delivery_date).toLocaleDateString()}</p>
                 )}
                 {selectedAdvance.notes && (
                   <div className="bg-[#FEF9C3] border border-[#EAB308]/30 rounded-lg p-2.5 text-[11px] text-[#78350F]">
@@ -4541,6 +4541,7 @@ const historyFilteredOrders = salesOrders.filter((order) => {
             bills={orders.filter((o) => o.creditDueDate)}
             isStaff={role === "staff"}
             onView={(id) => setSelectedOrder(orders.find((o) => o.id === id) ?? null)}
+            onViewInvoice={(id) => setActiveInvoiceId(id)}
             onPrint={(id) => setPrintModalData({ id, type: "invoice" })}
             onDelete={handleDeleteOrder}
             onChanged={fetchData}
@@ -4703,7 +4704,7 @@ const historyFilteredOrders = salesOrders.filter((order) => {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#FFFFFF] border-b border-black/10">
-                    {["Deposit ID", "Date & Time", "Customer Name", "Mobile Number", "Total Due", "Delivery"].map((h) => (
+                    {["Deposit ID", "Date & Time", "Customer Name", "Mobile Number", "Total Due", "Due Date"].map((h) => (
                       <th key={h} className="px-3 py-4 text-[10px] font-bold text-[#000000] uppercase tracking-widest whitespace-nowrap">{h}</th>
                     ))}
                     <th className="px-3 py-4 text-[10px] font-bold text-[#000000] uppercase tracking-widest text-right">Status</th>
@@ -4744,8 +4745,8 @@ const historyFilteredOrders = salesOrders.filter((order) => {
                               type="date"
                               value={a.delivery_date ? a.delivery_date.slice(0, 10) : ""}
                               disabled={busy}
-                              title="Change delivery date"
-                              aria-label={`Delivery date for ${a.id}`}
+                              title="Change due date"
+                              aria-label={`Due date for ${a.id}`}
                               onChange={(e) => {
                                 const v = e.target.value || null;
                                 updateAdvance(a, () => setAdvanceDeliveryDate(a.id, v));

@@ -702,6 +702,7 @@ export default function POSBilling() {
   const [orderSearchPhone, setOrderSearchPhone] = useState("");
   const [orderFilterSource, setOrderFilterSource] = useState("ALL");
   const [orderFilterStatus, setOrderFilterStatus] = useState("ALL");
+  const [orderFilterGst, setOrderFilterGst] = useState<"ALL" | "GST" | "NONGST">("ALL");
   const [historyPeriod, setHistoryPeriod] = useState<
     "all" | "today" | "week" | "month" | "year" | "custom"
   >("all");
@@ -2444,6 +2445,8 @@ const historyFilteredOrders = salesOrders.filter((order) => {
     const matchPhone = (order.customerPhone || "").includes(orderSearchPhone);
     const matchSource =
       orderFilterSource === "ALL" || order.source === orderFilterSource;
+    const matchGst =
+      orderFilterGst === "ALL" || (orderFilterGst === "GST" ? order.isGst : !order.isGst);
     const matchStatus =
       orderFilterStatus === "ALL" ||
       order.status.toUpperCase() === orderFilterStatus.toUpperCase();
@@ -2495,6 +2498,7 @@ const historyFilteredOrders = salesOrders.filter((order) => {
       matchName &&
       matchPhone &&
       matchSource &&
+      matchGst &&
       matchStatus &&
       matchPeriod
     );
@@ -4958,7 +4962,7 @@ const historyFilteredOrders = salesOrders.filter((order) => {
               <>
                 {/* Search and Filters Bar */}
                 <div className="bg-white border-2 border-black/10 rounded-xl p-4 mb-6 shadow-sm flex flex-wrap gap-4 items-center justify-between">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 w-full">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 w-full">
                     <div>
                       <label className="block text-[9px] font-bold text-[#000000] uppercase tracking-wider mb-1">
                         Search Order ID
@@ -5010,6 +5014,20 @@ const historyFilteredOrders = salesOrders.filter((order) => {
                         <option value="ALL">All Sources</option>
                         <option value="ONLINE">Online Orders</option>
                         <option value="OFFLINE">Offline (POS)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[9px] font-bold text-[#000000] uppercase tracking-wider mb-1">
+                        Bill Type
+                      </label>
+                      <select
+                        className="w-full bg-[#FFFFFF]/30 border border-black/10 focus:border-[var(--accent)] rounded-lg px-3 py-1.5 text-xs font-bold text-[#000000] focus:outline-none cursor-pointer"
+                        value={orderFilterGst}
+                        onChange={(e) => setOrderFilterGst(e.target.value as "ALL" | "GST" | "NONGST")}
+                      >
+                        <option value="ALL">All Bills</option>
+                        <option value="GST">GST Invoices</option>
+                        <option value="NONGST">Non-GST Bills</option>
                       </select>
                     </div>
                   </div>

@@ -177,6 +177,13 @@ export const dbStore = {
     })) as OrderWithRelations[];
   },
 
+  /** The current number of a bill that was renumbered, so old links still open it. */
+  async renumberedInvoice(oldId: string): Promise<string | null> {
+    await ensureSchema();
+    const rows = await sql`SELECT new_id FROM order_id_map WHERE old_id = ${oldId}`;
+    return rows.length > 0 ? (rows[0] as { new_id: string }).new_id : null;
+  },
+
   async getOrderWithRelations(id: string): Promise<OrderWithRelations | null> {
     const orders = await sql`
       SELECT o.*, o.credit_due_date::text AS credit_due_date, COALESCE(o.bill_name, c.name) as customer_name, c.phone as customer_phone,
@@ -330,14 +337,13 @@ export const dbStore = {
     const subtotalExclusive =
       payload.grandTotal + payload.discountAmount - payload.gstAmount - payload.deliveryFee;
 
-    // Tax invoices take the next number in the INV-n series (never below the
-    // start number in Settings). One statement, so a number is only used up
-    // when the invoice is actually saved. Non-GST bills keep their own id.
+    // Every bill, GST or not, takes the next number in the INV-n series (never
+    // below the start number in Settings): INV-1, INV-2 and so on. One statement,
+    // so a number is only used up when the bill is actually saved.
     const inserted = (await sql`
       WITH n AS (
         INSERT INTO doc_counters (key, value)
         SELECT 'INV', COALESCE((SELECT invoice_start_no FROM shop_settings WHERE id = 'default'), 1)
-        WHERE ${payload.isGst}::boolean
         ON CONFLICT (key) DO UPDATE SET value = GREATEST(doc_counters.value + 1, EXCLUDED.value)
         RETURNING value
       )

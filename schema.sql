@@ -73,7 +73,7 @@ CREATE INDEX IF NOT EXISTS idx_orders_created   ON orders (created_at DESC);
 -- ORDER ITEMS (invoice lines - name/price are snapshotted) --------------
 CREATE TABLE IF NOT EXISTS order_items (
   id             TEXT PRIMARY KEY,
-  order_id       TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+  order_id       TEXT NOT NULL REFERENCES orders (id) ON DELETE CASCADE ON UPDATE CASCADE,
   snapshot_name  TEXT NOT NULL,
   snapshot_price NUMERIC NOT NULL DEFAULT 0,
   quantity       NUMERIC NOT NULL DEFAULT 1,

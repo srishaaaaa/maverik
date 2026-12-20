@@ -11,7 +11,7 @@ import { sql } from './db';
  * Adding a migration: append statements to `migrations()` and bump
  * SCHEMA_VERSION. Statements must stay idempotent (IF NOT EXISTS etc.).
  */
-const SCHEMA_VERSION = 14;
+const SCHEMA_VERSION = 15;
 
 const migrations = () => [
   sql`
@@ -149,6 +149,23 @@ const migrations = () => [
       SELECT DISTINCT trim(category) FROM expenses WHERE trim(category) <> ''
     ) seed
     ON CONFLICT DO NOTHING
+  `,
+
+  // v15: every bill takes the next INV-n number. Renumbering must be able to
+  // rename an order and carry its items along, and old links keep working
+  // through order_id_map.
+  sql`
+    ALTER TABLE order_items
+      DROP CONSTRAINT IF EXISTS order_items_order_id_fkey,
+      ADD CONSTRAINT order_items_order_id_fkey
+        FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE ON UPDATE CASCADE
+  `,
+  sql`
+    CREATE TABLE IF NOT EXISTS order_id_map (
+      old_id TEXT PRIMARY KEY,
+      new_id TEXT NOT NULL,
+      renumbered_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
   `,
 
   // v14: sales on credit, and the Outstanding Credits panel for staff who bill.

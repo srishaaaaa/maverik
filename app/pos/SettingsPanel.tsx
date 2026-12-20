@@ -584,7 +584,7 @@ export default function SettingsPanel({
             />
             <TextField
               id="set-invoice-start"
-              label="Tax Invoice No. Starts At"
+              label="Invoice No. Starts At"
               icon={<Hash className="w-3.5 h-3.5" />}
               value={form.invoice_start_no ? String(form.invoice_start_no) : ""}
               placeholder="1"

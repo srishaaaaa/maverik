@@ -445,8 +445,8 @@ export default function SettingsPanel({
       </div>
 
       {/* Two independent columns of cards: each column stacks with one even gap, so nothing leaves holes. */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
-        <div className="flex flex-col gap-6 min-w-0">
+      <div className="xl:columns-2 xl:gap-6 [&>*]:break-inside-avoid [&>*]:mb-6">
+        <>
           <SettingsCard icon={<Store className="w-5 h-5" />} title="Shop Profile" subtitle="Logo, owner and business title">
             <div className="flex items-center gap-4 rounded-2xl bg-[#000000]/[0.03] border border-[#000000]/5 p-4">
               <img src={logoPreview} alt="Shop logo preview" className="w-20 h-20 object-contain shrink-0 rounded-xl" />
@@ -480,6 +480,16 @@ export default function SettingsPanel({
             <TextField id="set-shop" label="Shop Name" icon={<Store className="w-3.5 h-3.5" />} value={form.shop_name} placeholder="MAAVIKS DTF" onChange={(v) => setField("shop_name", v)} />
             <TextField id="set-tagline" label="Tagline / Sub-heading" icon={<FileText className="w-3.5 h-3.5" />} value={form.tagline} placeholder="A short line under your shop name" onChange={(v) => setField("tagline", v)} />
             <TextAreaField id="set-services" rows={1} label="Catalogue Headline / Services" icon={<Printer className="w-3.5 h-3.5" />} value={form.services} placeholder="What you sell, separated by •" onChange={(v) => setField("services", v)} />
+          </SettingsCard>
+
+          <SettingsCard icon={<Phone className="w-5 h-5" />} title="Contact Details" subtitle="Phone, email, address and links shown on bills and messages">
+            <TextField id="set-phone" label="Contact Number" icon={<Phone className="w-3.5 h-3.5" />} value={form.phone} placeholder="8072575328 / 8778787656" inputMode="tel" onChange={(v) => setField("phone", v)} />
+            <TextField id="set-email" label="Email ID" icon={<Mail className="w-3.5 h-3.5" />} value={form.email} placeholder="shop@example.com" onChange={(v) => setField("email", v)} />
+            <TextAreaField id="set-address" rows={1} label="Shop Address" icon={<MapPin className="w-3.5 h-3.5" />} value={form.address} placeholder="Street, area, city, PIN" onChange={(v) => setField("address", v)} />
+            <TextField id="set-location" label="City / Location" icon={<MapPin className="w-3.5 h-3.5" />} value={form.location} placeholder="Tiruppur, Tamil Nadu" onChange={(v) => setField("location", v)} />
+            <TextField id="set-hours" label="Business Hours" icon={<Clock className="w-3.5 h-3.5" />} value={form.business_hours} placeholder="Open Daily" onChange={(v) => setField("business_hours", v)} />
+            <TextField id="set-instagram" label="Instagram ID" icon={<Camera className="w-3.5 h-3.5" />} value={form.instagram_url} placeholder="Handle or profile link" onChange={(v) => setField("instagram_url", v)} />
+            <TextField id="set-website" label="Website (on invoices)" icon={<Globe className="w-3.5 h-3.5" />} value={form.website} placeholder="Optional" onChange={(v) => setField("website", v)} />
           </SettingsCard>
 
           <SettingsCard icon={<Percent className="w-5 h-5" />} title="Tax & Invoice Numbers" subtitle="Shown on GST invoices">
@@ -524,18 +534,6 @@ export default function SettingsPanel({
           <SettingsCard icon={<Palette className="w-5 h-5" />} title="Appearance" subtitle="One accent colour drives the whole app: POS, invoices, receipts and the installed app">
             <ThemePicker value={form.accent_color} onChange={(v) => setField("accent_color", v)} />
           </SettingsCard>
-        </div>
-
-        <div className="flex flex-col gap-6 min-w-0">
-          <SettingsCard icon={<Phone className="w-5 h-5" />} title="Contact Details" subtitle="Phone, email, address and links shown on bills and messages">
-            <TextField id="set-phone" label="Contact Number" icon={<Phone className="w-3.5 h-3.5" />} value={form.phone} placeholder="8072575328 / 8778787656" inputMode="tel" onChange={(v) => setField("phone", v)} />
-            <TextField id="set-email" label="Email ID" icon={<Mail className="w-3.5 h-3.5" />} value={form.email} placeholder="shop@example.com" onChange={(v) => setField("email", v)} />
-            <TextAreaField id="set-address" rows={1} label="Shop Address" icon={<MapPin className="w-3.5 h-3.5" />} value={form.address} placeholder="Street, area, city, PIN" onChange={(v) => setField("address", v)} />
-            <TextField id="set-location" label="City / Location" icon={<MapPin className="w-3.5 h-3.5" />} value={form.location} placeholder="Tiruppur, Tamil Nadu" onChange={(v) => setField("location", v)} />
-            <TextField id="set-hours" label="Business Hours" icon={<Clock className="w-3.5 h-3.5" />} value={form.business_hours} placeholder="Open Daily" onChange={(v) => setField("business_hours", v)} />
-            <TextField id="set-instagram" label="Instagram ID" icon={<Camera className="w-3.5 h-3.5" />} value={form.instagram_url} placeholder="Handle or profile link" onChange={(v) => setField("instagram_url", v)} />
-            <TextField id="set-website" label="Website (on invoices)" icon={<Globe className="w-3.5 h-3.5" />} value={form.website} placeholder="Optional" onChange={(v) => setField("website", v)} />
-          </SettingsCard>
 
           <SettingsCard icon={<FileText className="w-5 h-5" />} title="Invoice Options" subtitle="What customers see on their bills">
             <label className="flex items-start gap-2.5 cursor-pointer rounded-xl border border-[#000000]/10 p-3.5">
@@ -565,7 +563,7 @@ export default function SettingsPanel({
           </SettingsCard>
 
           <PasscodeSettings />
-        </div>
+        </>
       </div>
 
       <StaffAccessSettings />

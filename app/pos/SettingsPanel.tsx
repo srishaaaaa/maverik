@@ -655,6 +655,7 @@ function StaffAccessSettings() {
 
   const [adminCode, setAdminCode] = useState("");
   const [newCodes, setNewCodes] = useState<Record<string, string>>({});
+  const [showCodes, setShowCodes] = useState<Record<string, boolean>>({});
   const [newStaffName, setNewStaffName] = useState("");
   const [staffBusy, setStaffBusy] = useState(false);
   const [staffMessage, setStaffMessage] = useState<string | null>(null);
@@ -812,7 +813,6 @@ function StaffAccessSettings() {
                 setAdminCode(v);
                 setCodeStatus(null);
               }}
-              show={false}
               autoComplete="current-password"
             />
           </div>
@@ -949,8 +949,9 @@ function StaffAccessSettings() {
                   />
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <input
-                    type="password"
+                  <StaffCodeInput
+                    show={!!showCodes[s.id]}
+                    toggle={() => setShowCodes((p) => ({ ...p, [s.id]: !p[s.id] }))}
                     autoComplete="new-password"
                     aria-label={`New passcode for ${s.name}`}
                     placeholder={s.hasPasscode ? "New passcode" : "Set a passcode"}
@@ -959,7 +960,7 @@ function StaffAccessSettings() {
                       setNewCodes((prev) => ({ ...prev, [s.id]: e.target.value }));
                       setCodeStatus(null);
                     }}
-                    className={`${inputCls} font-mono max-w-[200px] py-2`}
+                    className={`${inputCls} font-mono py-2`}
                   />
                   <button
                     type="button"
@@ -1040,21 +1041,43 @@ function StaffAccessSettings() {
 
 /* ── Login passcodes (admin / staff) ─────────────────────────────── */
 
+/** Compact passcode box with its own show / hide eye. */
+function StaffCodeInput({
+  show,
+  toggle,
+  className = "",
+  ...rest
+}: { show: boolean; toggle: () => void } & React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div className="relative w-full max-w-[220px]">
+      <input {...rest} type={show ? "text" : "password"} className={`${className} w-full pr-9`} />
+      <button
+        type="button"
+        onClick={toggle}
+        aria-label={show ? "Hide passcode" : "Show passcode"}
+        title={show ? "Hide passcode" : "Show passcode"}
+        className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 text-[#000000]/45 hover:text-[var(--accent)] cursor-pointer"
+      >
+        {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+      </button>
+    </div>
+  );
+}
+
 function PasscodeField({
   id,
   label,
   value,
   onChange,
-  show,
   autoComplete,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
-  show: boolean;
   autoComplete: "current-password" | "new-password";
 }) {
+  const [show, setShow] = useState(false);
   return (
     <div>
       <label className={labelCls} htmlFor={id}>
@@ -1070,8 +1093,17 @@ function PasscodeField({
           value={value}
           autoComplete={autoComplete}
           onChange={(e) => onChange(e.target.value)}
-          className={`${inputCls} pl-9 font-mono`}
+          className={`${inputCls} pl-9 pr-10 font-mono`}
         />
+        <button
+          type="button"
+          onClick={() => setShow((v) => !v)}
+          aria-label={show ? "Hide passcode" : "Show passcode"}
+          title={show ? "Hide passcode" : "Show passcode"}
+          className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-[#000000]/45 hover:text-[var(--accent)] cursor-pointer"
+        >
+          {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+        </button>
       </div>
     </div>
   );
@@ -1079,7 +1111,6 @@ function PasscodeField({
 
 function PasscodeSettings() {
   const [current, setCurrent] = useState("");
-  const [show, setShow] = useState(false);
   const [drafts, setDrafts] = useState<Record<PasscodeRole, { next: string; confirm: string }>>({
     admin: { next: "", confirm: "" },
     staff: { next: "", confirm: "" },
@@ -1132,21 +1163,13 @@ function PasscodeSettings() {
         <h3 className="text-xs font-black uppercase tracking-widest text-[var(--accent)] flex items-center gap-2">
           <Lock className="w-4 h-4" /> Login Passcodes
         </h3>
-        <button
-          type="button"
-          onClick={() => setShow((s) => !s)}
-          className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#000000]/60 hover:text-[var(--accent)] cursor-pointer"
-        >
-          {show ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-          {show ? "Hide" : "Show"}
-        </button>
       </div>
       <p className="text-[10px] text-[#000000]/50 font-semibold mb-5">
         Change the passcodes used to sign in to the POS. Every change needs the current admin
         passcode. People already signed in stay signed in.
       </p>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
+      <div className="grid grid-cols-1 gap-5 items-start">
       <div>
         <p className="text-[11px] font-black uppercase tracking-wider text-[#000000]">Verify It&apos;s You</p>
         <p className="text-[10px] text-[#000000]/50 font-semibold mb-3">Needed for either change.</p>
@@ -1158,7 +1181,6 @@ function PasscodeSettings() {
           setCurrent(v);
           setStatus(null);
         }}
-        show={show}
         autoComplete="current-password"
       />
       </div>
@@ -1173,7 +1195,7 @@ function PasscodeSettings() {
           },
         ] as const
       ).map(({ role, title, hint }) => (
-        <div key={role} className="pt-5 xl:pt-0 border-t xl:border-t-0 xl:border-l xl:pl-6 border-[#000000]/10">
+        <div key={role} className="pt-5 border-t border-[#000000]/10">
           <p className="text-[11px] font-black uppercase tracking-wider text-[#000000]">
             New {title}
           </p>
@@ -1184,7 +1206,6 @@ function PasscodeSettings() {
               label="New Passcode"
               value={drafts[role].next}
               onChange={(v) => setDraft(role, "next", v)}
-              show={show}
               autoComplete="new-password"
             />
             <PasscodeField
@@ -1192,7 +1213,6 @@ function PasscodeSettings() {
               label="Confirm New Passcode"
               value={drafts[role].confirm}
               onChange={(v) => setDraft(role, "confirm", v)}
-              show={show}
               autoComplete="new-password"
             />
           </div>

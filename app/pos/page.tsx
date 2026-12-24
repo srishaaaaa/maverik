@@ -6648,125 +6648,84 @@ const historyFilteredOrders = salesOrders.filter((order) => {
         {canSee("expenses") && activeTab === "expenses" && (
           <div className="flex-1 flex flex-col max-w-[1400px] mx-auto w-full pb-8 pr-2 animate-in fade-in duration-300">
             {/* Header */}
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-6">
+            <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 mb-6">
               <div>
-                <h2 className="text-[28px] font-black text-[#000000] tracking-tight flex items-center gap-3">
-                  <Wallet className="w-7 h-7 text-[var(--accent)]" />
-                  Expense Tracker
-                </h2>
-                <p className="text-xs text-[#000000] font-semibold mt-1">
-                  Record what the shop spends. Expenses are offset against sales
-                  to show your real Net Profit on the dashboard.
-                </p>
+                <h2 className="text-[28px] font-black text-black tracking-tight leading-tight whitespace-nowrap">Expense Tracker</h2>
+                <p className="text-xs text-black/70 font-semibold mt-1">Track shop spending against sales</p>
               </div>
-              {/* Period filter */}
-              <div className="flex flex-wrap items-center gap-1.5 bg-[#FAFAFA] border border-black/10 rounded-xl p-1">
-                {(
-                  [
-                    ["today", "Today"],
-                    ["week", "Week"],
-                    ["month", "Month"],
-                    ["year", "Year"],
-                    ["all", "All"],
-                    ["custom", "Custom"],
-                  ] as [PeriodKey, string][]
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    onClick={() => setExpensePeriod(key)}
-                    className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-                      expensePeriod === key
-                        ? "bg-[var(--accent)] text-white shadow-sm"
-                        : "text-[#000000] hover:bg-black/5"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
+
+              <div className="flex flex-wrap 2xl:flex-nowrap items-center gap-2.5 w-full xl:w-auto xl:justify-end">
+                <div className="flex flex-wrap 2xl:flex-nowrap items-center bg-white border border-black/10 rounded-2xl p-1.5 gap-0.5 shadow-xs max-w-full">
+                  <span className="text-[9px] font-black text-black uppercase tracking-wider px-2">Period:</span>
+                  {(
+                    [
+                      ["all", "All Time"],
+                      ["today", "Today"],
+                      ["week", "This Week"],
+                      ["month", "This Month"],
+                      ["year", "This Year"],
+                    ] as [PeriodKey, string][]
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      onClick={() => {
+                        setExpensePeriod(key);
+                        setExpenseStartDate("");
+                        setExpenseEndDate("");
+                      }}
+                      className={`px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider whitespace-nowrap transition-all cursor-pointer ${
+                        expensePeriod === key ? "bg-[var(--accent)] text-white shadow-sm" : "text-black hover:bg-black/5"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap 2xl:flex-nowrap items-center bg-white border border-black/10 rounded-2xl px-3 py-2 gap-3 shadow-xs">
+                  {(
+                    [
+                      ["From:", expenseStartDate, setExpenseStartDate],
+                      ["To:", expenseEndDate, setExpenseEndDate],
+                    ] as [string, string, (v: string) => void][]
+                  ).map(([label, value, setter]) => (
+                    <label key={label} className="flex items-center gap-1.5">
+                      <span className="text-[9px] font-black uppercase tracking-wider text-black">{label}</span>
+                      <input
+                        type="date"
+                        value={value}
+                        onChange={(e) => {
+                          setExpensePeriod("custom");
+                          setter(e.target.value);
+                        }}
+                        className="bg-white border border-black/10 rounded-lg px-2 py-1 text-xs font-semibold text-black focus:outline-none focus:border-[var(--accent)]"
+                      />
+                    </label>
+                  ))}
+                </div>
               </div>
             </div>
 
-            {expensePeriod === "custom" && (
-              <div className="flex flex-wrap items-end gap-3 mb-6 bg-white border border-black/10 rounded-xl p-4">
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#000000] mb-1">
-                    From
-                  </label>
-                  <input
-                    type="date"
-                    value={expenseStartDate}
-                    onChange={(e) => setExpenseStartDate(e.target.value)}
-                    className="bg-[#FAFAFA] border border-black/10 rounded-lg px-3 py-2 text-sm text-[#000000] focus:outline-none focus:border-[var(--accent)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#000000] mb-1">
-                    To
-                  </label>
-                  <input
-                    type="date"
-                    value={expenseEndDate}
-                    onChange={(e) => setExpenseEndDate(e.target.value)}
-                    className="bg-[#FAFAFA] border border-black/10 rounded-lg px-3 py-2 text-sm text-[#000000] focus:outline-none focus:border-[var(--accent)]"
-                  />
-                </div>
-              </div>
-            )}
-
             {/* Summary cards */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-              <div className="rounded-2xl p-5 shadow-sm text-white bg-gradient-to-br from-[var(--accent)] to-[color-mix(in_srgb,var(--accent)_55%,#000000)]">
-                <div className="flex justify-between items-start mb-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-white/90">
-                    Total Expenses
-                  </span>
-                  <div className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center">
-                    <Coins className="w-4 h-4 text-white" />
+              {[
+                {
+                  label: "Total Expenses",
+                  value: `₹${expenseStats.total.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                  icon: <Coins className="w-5 h-5 text-[#DC2626]" />,
+                  tile: "bg-[#FEE2E2]",
+                },
+                { label: "Entries", value: String(expenseStats.count), icon: <Receipt className="w-5 h-5 text-[#2563EB]" />, tile: "bg-[#DBEAFE]" },
+                { label: "Top Category", value: expenseStats.topCategory, icon: <Tag className="w-5 h-5 text-[#16A34A]" />, tile: "bg-[#DCFCE7]" },
+              ].map((c) => (
+                <div key={c.label} className="bg-white border border-black/10 rounded-2xl px-4 py-4 shadow-sm flex justify-between items-center gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-black text-[var(--accent)] uppercase tracking-wider">{c.label}</p>
+                    <p className="text-xl font-black text-black mt-1.5 truncate">{c.value}</p>
                   </div>
+                  <div className={`w-10 h-10 shrink-0 rounded-lg border border-black/5 ${c.tile} flex items-center justify-center`}>{c.icon}</div>
                 </div>
-                <div className="text-2xl font-black">
-                  ₹
-                  {expenseStats.total.toLocaleString("en-IN", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}
-                </div>
-                <div className="text-[9px] text-white/80 font-semibold mt-1 uppercase tracking-wider">
-                  {expensePeriod} period
-                </div>
-              </div>
-              <div className="bg-white border border-black/10 rounded-2xl p-5 shadow-sm">
-                <div className="flex justify-between items-start mb-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#000000]">
-                    Entries
-                  </span>
-                  <div className="w-8 h-8 rounded-full bg-tertiary/10 flex items-center justify-center">
-                    <Receipt className="w-4 h-4 text-tertiary" />
-                  </div>
-                </div>
-                <div className="text-2xl font-black text-[#000000]">
-                  {expenseStats.count}
-                </div>
-                <div className="text-[9px] text-[#000000] font-semibold mt-1">
-                  Expenses recorded
-                </div>
-              </div>
-              <div className="bg-white border border-black/10 rounded-2xl p-5 shadow-sm">
-                <div className="flex justify-between items-start mb-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#000000]">
-                    Top Category
-                  </span>
-                  <div className="w-8 h-8 rounded-full bg-tertiary/10 flex items-center justify-center">
-                    <Tag className="w-4 h-4 text-tertiary" />
-                  </div>
-                </div>
-                <div className="text-lg font-black text-[#000000] truncate">
-                  {expenseStats.topCategory}
-                </div>
-                <div className="text-[9px] text-[#000000] font-semibold mt-1">
-                  Highest spend
-                </div>
-              </div>
+              ))}
             </div>
 
             {/* Two-column: add form + category breakdown */}
